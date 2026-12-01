@@ -3,6 +3,7 @@ import { Alert, Image, Pressable, ScrollView, Switch, Text, View } from "react-n
 import { useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { addDays, api, isoDate, photoSource, type PhotoAnalysis, type Progress } from "@/lib/api";
+import { withAi } from "@/lib/consent";
 import { LineChart } from "@/components/LineChart";
 import { Markdown } from "@/components/Markdown";
 import { DEFAULT_REMINDER, loadPhotoReminder, savePhotoReminder, type PhotoReminder } from "@/lib/notify";
@@ -96,8 +97,8 @@ export default function ProgressScreen() {
   const analyze = async () => {
     setAnalyzing(true);
     try {
-      const a = await api<PhotoAnalysis>("/api/photos/analyze", { method: "POST", timeoutMs: 180000 });
-      setAnalyses((list) => [a, ...list]);
+      const a = await withAi(() => api<PhotoAnalysis>("/api/photos/analyze", { method: "POST", timeoutMs: 180000 }));
+      if (a) setAnalyses((list) => [a, ...list]);
       setShowOld(false);
     } catch (e) { Alert.alert("Não deu para analisar", (e as Error).message); }
     finally { setAnalyzing(false); }

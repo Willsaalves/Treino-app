@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError, saveConfig, type User } from "@/lib/api";
@@ -26,6 +26,7 @@ export default function SignupScreen() {
   const [busy, setBusy] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [accepted, setAccepted] = useState(false);
 
   useEffect(() => { api<{ invite: boolean }>("/api/health").then((h) => setNeedInvite(h.invite)).catch(() => {}); }, []);
 
@@ -50,10 +51,11 @@ export default function SignupScreen() {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(acc.email.trim())) e.email = "E-mail inválido.";
       if (acc.password.length < 6) e.password = "Use pelo menos 6 caracteres.";
       if (needInvite && !acc.invite.trim()) e.invite = "Peça o código para quem cuida do servidor.";
+      if (!accepted) e.accepted_privacy = "Para continuar, aceite a política de privacidade.";
     }
     if (step === STEP_BODY) {
       if (!body.sex) e.sex = "Escolha uma opção.";
-      if (!(num(body.age) >= 12 && num(body.age) <= 100)) e.age = "Entre 12 e 100.";
+      if (!(num(body.age) >= 18 && num(body.age) <= 100)) e.age = "O app é para maiores de 18 anos.";
       if (!(num(body.height_cm) >= 120 && num(body.height_cm) <= 230)) e.height_cm = "Em cm, ex.: 175.";
       if (!(num(body.weight_kg) >= 30 && num(body.weight_kg) <= 300)) e.weight_kg = "Em kg, ex.: 72,5.";
     }
@@ -70,7 +72,7 @@ export default function SignupScreen() {
       const r = await api<{ token: string; user: User }>("/api/auth/register", { body: {
         ...acc, email: acc.email.trim(),
         profile: { sex: body.sex, age: num(body.age), height_cm: num(body.height_cm), weight_kg: num(body.weight_kg) },
-        answers,
+        answers, accepted_privacy: accepted,
       } });
       await saveConfig({ token: r.token }); // o layout troca para o app automaticamente
     } catch (e) {
@@ -105,6 +107,13 @@ export default function SignupScreen() {
               <Input label="Código de convite" value={acc.invite} onChangeText={(invite) => setAcc({ ...acc, invite })}
                 autoCapitalize="none" autoCorrect={false} placeholder="Aparece na tela do servidor" error={errors.invite} />
             )}
+            <Option multi selected={accepted} onPress={() => { setAccepted(!accepted); setErrors((e) => ({ ...e, accepted_privacy: "" })); }}
+              title="Li e aceito a Política de Privacidade"
+              subtitle="Autorizo o uso dos meus dados de saúde (peso, medidas, fotos, alimentação e sono) para o app funcionar. Tenho 18 anos ou mais." />
+            <Pressable onPress={() => router.push("/privacidade")} hitSlop={8}>
+              <Text style={{ color: C.accent, fontWeight: "600" }}>Ler a Política de Privacidade ›</Text>
+            </Pressable>
+            {errors.accepted_privacy ? <Text style={{ color: C.danger, fontSize: 13 }}>{errors.accepted_privacy}</Text> : null}
           </>
         )}
 

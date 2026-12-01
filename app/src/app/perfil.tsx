@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, Switch, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { api, logout, useConfig, type Me, type Status } from "@/lib/api";
+import { setAiConsent } from "@/lib/consent";
 import { Button, C, Card, Chip, Divider, ErrorBox, H2, Input, Label, ListRow, Loading, P, Row, Screen } from "@/components/ui";
 
 const GOAL_FIELDS: [key: string, label: string][] = [
@@ -109,12 +110,34 @@ export default function ProfileScreen() {
       </Card>
 
       <Button title={saving ? "Salvando…" : "Salvar alterações"} onPress={save} disabled={saving} />
+      <Label style={{ marginTop: 8 }}>Privacidade</Label>
+      <Card style={{ paddingVertical: 4, gap: 0 }}>
+        <ListRow icon="shield-checkmark-outline" title="Política de privacidade" onPress={() => router.push("/privacidade")} />
+        <AiConsentRow initial={!!me.settings.ai_consent} />
+        <ListRow icon="trash-outline" title="Excluir conta" subtitle="Apaga todos os seus dados" danger onPress={() => router.push("/excluir-conta")} />
+      </Card>
+
       <Card style={{ paddingVertical: 4 }}>
         <ListRow icon="server-outline" title="Servidor" subtitle={serverUrl} onPress={() => router.push("/servidor")} />
         <StatusRows />
         <ListRow icon="log-out-outline" title="Sair da conta" danger onPress={signOut} />
       </Card>
     </Screen>
+  );
+}
+
+/** Autorizar/retirar o envio de dados ao provedor de IA. */
+function AiConsentRow({ initial }: { initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const toggle = async (v: boolean) => {
+    setBusy(true);
+    try { setOn(await setAiConsent(v)); } catch (e) { Alert.alert("Erro", (e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <ListRow icon="sparkles-outline" title="Usar inteligência artificial"
+      subtitle={on ? "Autorizado: Coach, comida, fotos e relatório enviam dados ao provedor de IA" : "Desligado: nada é enviado à IA"}
+      right={<Switch value={on} disabled={busy} onValueChange={toggle} trackColor={{ true: C.primary }} />} />
   );
 }
 

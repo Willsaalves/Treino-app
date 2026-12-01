@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, Text } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { api, type WeeklyReport } from "@/lib/api";
+import { withAi } from "@/lib/consent";
 import { Markdown } from "@/components/Markdown";
 import { Button, C, Card, Empty, ErrorBox, H2, Icon, Loading, P, Row, Screen } from "@/components/ui";
 
@@ -26,8 +27,8 @@ export default function ReportScreen() {
   const generate = async () => {
     setBusy(true);
     try {
-      const r = await api<WeeklyReport>("/api/reports/weekly", { method: "POST", timeoutMs: 180000 });
-      setList((l) => [r, ...(l ?? []).filter((x) => x.week !== r.week)]);
+      const r = await withAi(() => api<WeeklyReport>("/api/reports/weekly", { method: "POST", timeoutMs: 180000 }));
+      if (r) setList((l) => [r, ...(l ?? []).filter((x) => x.week !== r.week)]);
     } catch (e) { Alert.alert("Não deu para gerar", (e as Error).message); }
     finally { setBusy(false); }
   };

@@ -224,6 +224,8 @@ export async function mockApi(path: string, opts: Opts): Promise<unknown> {
     // ---- Rotas das versões novas (conta, histórico, relatório, status) ----
     case key === "GET /api/me": return { id: 1, name: "Demonstração", email: "demo@treino.app", sex: "m", age: 30, height_cm: 178, settings };
     case key === "POST /api/auth/logout": return { ok: true };
+    case key === "POST /api/ai/consent": return { ai_consent: b.accept ? new Date().toISOString() : null };
+    case key === "DELETE /api/me": throw new Error("Na demonstração não há conta para excluir.");
     case method === "PUT" && seg[1] === "workout-items": {
       const it = days.flatMap((d) => d.items).find((x) => x.id === Number(seg[2]));
       if (it) it.rest_sec = b.rest_sec ?? null;

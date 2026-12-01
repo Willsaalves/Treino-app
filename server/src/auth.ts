@@ -61,7 +61,7 @@ export function normalizeProfile(raw: any): Profile | string {
   const height = Number(String(r.height_cm).replace(",", "."));
   const weight = Number(String(r.weight_kg).replace(",", "."));
   if (!sex) return "Informe o sexo.";
-  if (!(age >= 12 && age <= 100)) return "Idade deve estar entre 12 e 100 anos.";
+  if (!(age >= 18 && age <= 100)) return "O app é para maiores de 18 anos.";
   if (!(height >= 120 && height <= 230)) return "Altura deve estar entre 120 e 230 cm.";
   if (!(weight >= 30 && weight <= 300)) return "Peso deve estar entre 30 e 300 kg.";
   return { sex, age, height_cm: height, weight_kg: weight };

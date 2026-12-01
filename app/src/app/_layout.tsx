@@ -36,12 +36,14 @@ export default function RootLayout() {
           <Stack.Screen name="historico" options={{ title: "Histórico de treinos" }} />
           <Stack.Screen name="relatorio" options={{ title: "Relatório da semana" }} />
           <Stack.Screen name="lembretes" options={{ title: "Lembretes" }} />
+          <Stack.Screen name="excluir-conta" options={{ title: "Excluir conta" }} />
         </Stack.Protected>
         <Stack.Protected guard={!loggedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="cadastro" options={{ title: "" }} />
         </Stack.Protected>
         <Stack.Screen name="servidor" options={{ title: "Servidor" }} />
+        <Stack.Screen name="privacidade" options={{ title: "Privacidade" }} />
       </Stack>
     </>
   );

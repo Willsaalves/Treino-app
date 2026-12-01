@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, T
 import { useFocusEffect } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { api, type CoachMsg } from "@/lib/api";
+import { withAi } from "@/lib/consent";
 import { C, Chip, ErrorBox, Icon, Loading, Row } from "@/components/ui";
 
 const QUICK = [
@@ -34,7 +35,8 @@ export default function CoachScreen() {
     setSending(true);
     setMsgs((m) => [...(m ?? []), { id: -Date.now(), role: "user", content: message, created_at: "" }]);
     try {
-      await api("/api/coach", { body: { message, includePhotos: withPhotos }, timeoutMs: 120000 });
+      const ok = await withAi(() => api("/api/coach", { body: { message, includePhotos: withPhotos }, timeoutMs: 120000 }).then(() => true));
+      if (!ok) setText(message); // não autorizou a IA: devolve o texto para o campo
       await load();
     } catch (e) {
       Alert.alert("Coach indisponível", (e as Error).message);

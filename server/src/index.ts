@@ -112,11 +112,13 @@ app.post("/api/plan/preview", (req, res) => res.json(buildPlan(req.body?.answers
 
 // ======================= CONTA =======================
 app.post("/api/auth/register", (req, res) => {
-  const { name, email, password, invite, profile: rawProfile, answers: rawAnswers } = req.body ?? {};
+  const { name, email, password, invite, profile: rawProfile, answers: rawAnswers, accepted_privacy } = req.body ?? {};
   const inviteKey = `invite|${req.ip}`;
   const waitInvite = tooMany(inviteKey, 10, 60 * 60_000);
   if (waitInvite) return res.status(429).json({ error: `Muitas tentativas de código de convite. Tente de novo em ${waitInvite} min.` });
   if (INVITE && String(invite ?? "").trim() !== INVITE) { fail(inviteKey); return res.status(403).json({ error: "Código de convite inválido.", field: "invite" }); }
+  if (accepted_privacy !== true)
+    return res.status(400).json({ error: "Para criar a conta, aceite a Política de Privacidade.", field: "accepted_privacy" });
   if (!name || String(name).trim().length < 2) return res.status(400).json({ error: "Informe seu nome.", field: "name" });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email ?? "").trim())) return res.status(400).json({ error: "E-mail inválido.", field: "email" });
   if (String(password ?? "").length < 6) return res.status(400).json({ error: "A senha precisa ter pelo menos 6 caracteres.", field: "password" });
@@ -131,7 +133,7 @@ app.post("/api/auth/register", (req, res) => {
       .run(String(name).trim(), String(email).trim(), hashPassword(String(password)), profile.sex,
         new Date().getFullYear() - profile.age, profile.height_cm).lastInsertRowid);
     db.prepare("INSERT INTO body_metrics (user_id, date, weight) VALUES (?, ?, ?)").run(id, today(), profile.weight_kg);
-    setSettings(id, { ...computeGoals(profile, answers), profile_notes: "" });
+    setSettings(id, { ...computeGoals(profile, answers), profile_notes: "", privacy_accepted: new Date().toISOString() });
     applyPlan(id, buildPlan(answers));
     return id;
   })();
@@ -156,8 +158,57 @@ app.post("/api/auth/login", (req, res) => {
   res.json({ token: createSession(u.id), user: publicUser(u.id) });
 });
 
+// Política de privacidade (pública: é o link que vai na App Store e no cadastro)
+const PRIVACY_FILE = path.resolve("..", "PRIVACIDADE.md");
+const readPrivacy = () => (fs.existsSync(PRIVACY_FILE) ? fs.readFileSync(PRIVACY_FILE, "utf8") : "# Política de privacidade\n\nIndisponível no momento.");
+app.get("/privacidade.md", (_req, res) => res.type("text/markdown; charset=utf-8").send(readPrivacy()));
+app.get("/privacidade", (_req, res) => {
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const html: string[] = [];
+  let list = false;
+  for (const raw of readPrivacy().split(/\r?\n/)) {
+    const line = raw.trim();
+    const li = line.match(/^- (.*)$/);
+    if (!li && list) { html.push("</ul>"); list = false; }
+    if (!line) continue;
+    const h = line.match(/^(#{1,3}) (.*)$/);
+    if (h) html.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
+    else if (li) { if (!list) { html.push("<ul>"); list = true; } html.push(`<li>${inline(li[1])}</li>`); }
+    else html.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) html.push("</ul>");
+  res.type("html").send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Política de Privacidade — Treino</title><style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px;color:#1a1a1a}
+h1{font-size:26px}h2{font-size:19px;margin-top:28px}li{margin:4px 0}</style></head><body>${html.join("\n")}</body></html>`);
+});
+
 // Daqui para baixo, tudo exige login
 app.use(["/api", "/photos"], requireAuth);
+
+// ---- Consentimento para a IA (dados de saúde e fotos vão para o provedor de IA) ----
+function needsAiConsent(req: Request, res: Response) {
+  if (getSettings(req.userId).ai_consent) return false;
+  res.status(403).json({ error: "Para usar a IA, você precisa autorizar o envio dos seus dados ao provedor de IA.", field: "ai_consent" });
+  return true;
+}
+app.post("/api/ai/consent", (req, res) => {
+  if (req.body?.accept === true) setSettings(req.userId, { ai_consent: new Date().toISOString() });
+  else db.prepare("DELETE FROM user_settings WHERE user_id = ? AND key = 'ai_consent'").run(req.userId);
+  res.json({ ai_consent: getSettings(req.userId).ai_consent ?? null });
+});
+
+// ---- Excluir a conta: apaga tudo do usuário (as tabelas apagam em cascata) e as fotos do disco ----
+app.delete("/api/me", (req, res) => {
+  const u = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.userId) as { password_hash: string } | undefined;
+  if (!u || !verifyPassword(String(req.body?.password ?? ""), u.password_hash))
+    return res.status(401).json({ error: "Senha incorreta.", field: "password" });
+  const files = db.prepare("SELECT filename FROM photos WHERE user_id = ?").all(req.userId) as { filename: string }[];
+  db.prepare("DELETE FROM users WHERE id = ?").run(req.userId);
+  for (const f of files) fs.rmSync(path.join(UPLOAD_DIR, f.filename), { force: true });
+  log.info(`🗑️ Conta ${req.userId} excluída pelo usuário (${files.length} foto(s) apagada(s))`);
+  res.json({ ok: true });
+});
 
 app.post("/api/auth/logout", (req, res) => {
   const t = bearer(req);
@@ -479,6 +530,7 @@ const foodPhoto = multer({
 });
 
 app.post("/api/diet/estimate", foodPhoto.single("photo"), wrap(async (req, res) => {
+  if (needsAiConsent(req, res)) return;
   const text = String(req.body?.text ?? "").slice(0, 1000);
   const maxBytes = aiProvider() === "anthropic" ? 5 * 1024 * 1024 : 15 * 1024 * 1024;
   const fromJson = imageFromBody(req.body, maxBytes);
@@ -590,6 +642,7 @@ app.delete("/api/photos/:id", (req, res) => {
 
 // Análise das fotos da semana com IA (compara com um check-in anterior)
 app.post("/api/photos/analyze", wrap(async (req, res) => {
+  if (needsAiConsent(req, res)) return;
   res.json(await analyzePhotos(req.userId));
 }));
 
@@ -607,6 +660,7 @@ app.get("/api/reports/weekly", (req, res) => {
   res.json(db.prepare("SELECT id, week, content, created_at FROM weekly_reports WHERE user_id = ? ORDER BY week DESC LIMIT 12").all(req.userId));
 });
 app.post("/api/reports/weekly", wrap(async (req, res) => {
+  if (needsAiConsent(req, res)) return;
   res.json(await weeklyReport(req.userId));
 }));
 
@@ -648,6 +702,7 @@ app.delete("/api/coach/messages", (req, res) => {
   res.json({ ok: true });
 });
 app.post("/api/coach", wrap(async (req, res) => {
+  if (needsAiConsent(req, res)) return;
   const { message, includePhotos = false } = req.body ?? {};
   if (!message || typeof message !== "string") return res.status(400).json({ error: "message obrigatório" });
   const reply = await askCoach(req.userId, message, !!includePhotos);

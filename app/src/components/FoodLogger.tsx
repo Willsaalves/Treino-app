@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert, Image, Pressable, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { api, type FoodEstimate, type FoodItem, type FoodLog } from "@/lib/api";
+import { withAi } from "@/lib/consent";
 import { Button, C, Card, Divider, H2, Icon, IconButton, Input, P, Row } from "./ui";
 
 type Photo = { uri: string; base64: string; mime: string };
@@ -34,7 +35,8 @@ export function FoodLogger({ date, onAdded }: { date: string; onAdded: () => voi
     setBusy(true); setEstimate(null);
     try {
       const body = photo ? { text, image_base64: photo.base64, mime: photo.mime } : { text };
-      setEstimate(await api<FoodEstimate>("/api/diet/estimate", { body, timeoutMs: 120000 }));
+      const r = await withAi(() => api<FoodEstimate>("/api/diet/estimate", { body, timeoutMs: 120000 }));
+      if (r) setEstimate(r);
     } catch (e) { Alert.alert("Não deu para calcular", (e as Error).message); } finally { setBusy(false); }
   };
 

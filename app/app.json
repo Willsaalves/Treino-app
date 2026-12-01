@@ -7,7 +7,22 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.willsaalves.treino",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -36,8 +51,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O app usa suas fotos para registrar a evolução do físico.",
-          "cameraPermission": "O app usa a câmera para tirar fotos de evolução."
+          "photosPermission": "O Treino usa suas fotos para registrar a evolução do físico e para estimar as calorias de uma refeição.",
+          "cameraPermission": "O Treino usa a câmera para tirar fotos de evolução do físico e fotos de refeições para estimar calorias.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
         }
       ]
     ],

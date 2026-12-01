@@ -8,11 +8,13 @@ $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $app  = Join-Path $root "app"
 
-# Endereço fixo do servidor (ngrok), lido de server\.env
+# Endereço fixo do servidor, lido de server\.env: PUBLIC_URL (servidor na nuvem) ou NGROK_DOMAIN (servidor no PC)
 $envText = Get-Content (Join-Path $root "server\.env")
-$domain = (($envText | Where-Object { $_ -match '^NGROK_DOMAIN=' }) -replace '^NGROK_DOMAIN=', '').Trim() -replace '^https?://', '' -replace '/+$', ''
+$value = { param($k) ([string](($envText | Where-Object { $_ -match "^$k=" } | Select-Object -First 1) -replace "^$k=", '')).Trim() -replace '^https?://', '' -replace '/+$', '' }
+$domain = & $value "PUBLIC_URL"
+if (-not $domain) { $domain = & $value "NGROK_DOMAIN" }
 if (-not $domain) {
-  throw "Falta NGROK_DOMAIN em server\.env (veja as instruções em server\.env.example). Sem ele o app publicado não acha o servidor no 4G/5G."
+  throw "Falta PUBLIC_URL ou NGROK_DOMAIN em server\.env (veja server\.env.example). Sem ele o app publicado não acha o servidor no 4G/5G."
 }
 $env:EXPO_PUBLIC_SERVER_URL = "https://$domain"
 
