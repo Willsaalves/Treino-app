@@ -1,11 +1,14 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { C } from "@/components/ui";
 import { useConfig } from "@/lib/api";
+import { useNotificationRouting } from "@/lib/notify";
 
 export default function RootLayout() {
   const { ready, config } = useConfig();
+  // Tocar num lembrete (fotos, pesagem, água, relatório) abre a tela dele
+  useNotificationRouting(ready && !!config.url && !!config.token, (url) => setTimeout(() => router.push(url as never), 300));
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   const loggedIn = !!config.url && !!config.token;
 
@@ -31,6 +34,8 @@ export default function RootLayout() {
           <Stack.Screen name="dieta-editar" options={{ title: "Plano alimentar" }} />
           <Stack.Screen name="perfil" options={{ title: "Perfil" }} />
           <Stack.Screen name="historico" options={{ title: "Histórico de treinos" }} />
+          <Stack.Screen name="relatorio" options={{ title: "Relatório da semana" }} />
+          <Stack.Screen name="lembretes" options={{ title: "Lembretes" }} />
         </Stack.Protected>
         <Stack.Protected guard={!loggedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />

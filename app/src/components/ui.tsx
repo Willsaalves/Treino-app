@@ -21,6 +21,7 @@ export const C = {
   green: "#17B26A",
   greenSoft: "#17B26A14",
   yellow: "#E59A0B",
+  yellowSoft: "#E59A0B1F",
   blue: "#2F6BFF",
   danger: "#E5484D",
 };

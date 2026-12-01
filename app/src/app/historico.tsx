@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { addDays, api, isoDate, prettyDate, type HistoryDay } from "@/lib/api";
-import { C, Card, Chip, Empty, ErrorBox, H2, Icon, Loading, P, Row, Screen } from "@/components/ui";
+import { Bar, Button, C, Card, Chip, Empty, ErrorBox, H2, Icon, Loading, P, Row, Screen } from "@/components/ui";
 
 const PERIODS = [{ days: 30, label: "30 dias" }, { days: 90, label: "3 meses" }, { days: 365, label: "1 ano" }];
 const kg = (n: number) => n.toLocaleString("pt-BR");
@@ -29,6 +29,12 @@ export default function HistoryScreen() {
   const totalVolume = list?.reduce((a, d) => a + d.volume, 0) ?? 0;
   const prs = list?.reduce((a, d) => a + d.exercises.filter((e) => e.pr).length, 0) ?? 0;
 
+  // Séries por grupo muscular nesta semana (referência para hipertrofia: 10–20 séries por grupo na semana)
+  const volume = new Map<string, number>();
+  for (const d of list?.filter((x) => x.date >= monday) ?? [])
+    for (const e of d.exercises) volume.set(e.muscle, (volume.get(e.muscle) ?? 0) + e.sets.length);
+  const muscles = [...volume.entries()].sort((a, b) => b[1] - a[1]);
+
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }}>
       <Row>{PERIODS.map((p) => <Chip key={p.days} label={p.label} active={days === p.days} onPress={() => { setDays(p.days); setList(null); }} />)}</Row>
@@ -41,6 +47,23 @@ export default function HistoryScreen() {
             <Stat icon="trophy-outline" value={String(prs)} label="recordes" />
           </Row>
           {totalVolume > 0 && <P muted style={{ fontSize: 13, textAlign: "center" }}>Volume total no período: {kg(totalVolume)} kg</P>}
+
+          <Card>
+            <H2>Séries por grupo nesta semana</H2>
+            <P muted style={{ fontSize: 13 }}>Para crescer, mire 10–20 séries por grupo na semana.</P>
+            {muscles.length === 0 ? <P muted style={{ fontSize: 14 }}>Nenhuma série registrada desde segunda.</P> : muscles.map(([m, n]) => (
+              <View key={m} style={{ gap: 4 }}>
+                <Row style={{ justifyContent: "space-between" }}>
+                  <Text style={{ color: C.text, fontWeight: "600" }}>{m}</Text>
+                  <Text style={{ color: n >= 10 ? C.green : n >= 6 ? C.yellow : C.muted, fontWeight: "700" }}>
+                    {n} {n >= 20 ? "· no limite" : n >= 10 ? "· ok" : `· faltam ${10 - n}`}
+                  </Text>
+                </Row>
+                <Bar value={Math.min(n, 20)} goal={20} color={n >= 10 ? C.green : n >= 6 ? C.yellow : C.accent} />
+              </View>
+            ))}
+          </Card>
+          <Button title="Relatório da semana (IA)" icon="sparkles-outline" variant="secondary" onPress={() => router.push("/relatorio")} />
 
           {list.length === 0 && (
             <Card><Empty icon="barbell-outline" title="Nenhum treino no período" text="Registre as séries na aba Treino e elas aparecem aqui." /></Card>

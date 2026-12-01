@@ -9,7 +9,7 @@ export default function ServerScreen() {
   const [busy, setBusy] = useState(false);
 
   const suggestion = suggestedUrl();
-  useEffect(() => { loadConfig().then((c) => setUrl(c.url || suggestion)); }, []);
+  useEffect(() => { loadConfig().then((c) => setUrl(c.url || suggestion)); }, [suggestion]);
 
   const connect = async () => {
     setBusy(true); setStatus(null);

@@ -167,10 +167,10 @@ export const WEEKDAYS = ["", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "
 
 // ---------------- Tipos da API ----------------
 export type Suggestion = { weight: number | null; reps: number; reason: string; last: { date: string; sets: { weight: number; reps: number }[] } | null };
-export type LoggedSet = { id: number; set_number: number; weight: number; reps: number };
+export type LoggedSet = { id: number; set_number: number; weight: number; reps: number; rir?: number | null; pending?: boolean };
 export type WorkoutItem = {
   id: number; exercise_id: string; name: string; muscle: string; sets: number; rep_min: number; rep_max: number;
-  notes: string | null; images: string[]; suggestion: Suggestion; logged: LoggedSet[];
+  notes: string | null; rest_sec: number | null; images: string[]; suggestion: Suggestion; logged: LoggedSet[];
 };
 export type Session = { name: string; done: string[]; total: number; finished_at: string };
 export type Workout = { date: string; weekday: number; rest: boolean; name?: string; items: WorkoutItem[]; session: Session | null };
@@ -198,6 +198,11 @@ export type Progress = {
 export type HistoryDay = {
   date: string; name: string; finished: boolean; done: number; total: number; sets: number; volume: number;
   exercises: { exercise_id: string; name: string; muscle: string; sets: { weight: number; reps: number }[]; pr: boolean }[];
+};
+export type WeeklyReport = { id: number; week: string; content: string; created_at: string };
+export type Status = {
+  backup: { configured: boolean; dir: string; last: { at: string; ok: boolean; message: string } | null; files: number };
+  ai: { month: string; total: number; by_feature: { feature: string; calls: number; cost: number }[] };
 };
 export type PhotoAnalysis = { id: number; date: string; content: string; created_at: string };
 export type CoachMsg = { id: number; role: "user" | "assistant"; content: string; created_at: string };

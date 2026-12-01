@@ -84,7 +84,7 @@ export async function analyzePhotos(userId: number) {
     : "Ainda não há fotos anteriores para comparar: faça uma avaliação inicial (linha de base) e diga o que acompanhar nas próximas semanas.";
   parts.push({ type: "text", text: `${note}\n\n# DADOS DO USUÁRIO\n${buildContext(userId)}` });
 
-  const content = await askAI({ system: SYSTEM, turns: [{ role: "user", content: parts }], maxTokens: 6000, reasoning: "low" });
+  const content = await askAI({ system: SYSTEM, turns: [{ role: "user", content: parts }], maxTokens: 6000, reasoning: "low", usage: { userId, feature: "fotos" } });
   const date = current[0].date;
   const id = db.prepare("INSERT INTO photo_analyses (user_id, date, photo_ids, content) VALUES (?, ?, ?, ?)")
     .run(userId, date, JSON.stringify(used), content).lastInsertRowid;

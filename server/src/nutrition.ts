@@ -67,7 +67,7 @@ export function sumFoods(items: Omit<FoodItem, "name" | "amount">[]) {
   }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
 }
 
-export async function estimateFood(text: string, image?: { mime: string; data: string }): Promise<FoodEstimate> {
+export async function estimateFood(text: string, image?: { mime: string; data: string }, userId?: number): Promise<FoodEstimate> {
   const content: Part[] = [];
   if (image) content.push({ type: "image", mime: image.mime, data: image.data });
   content.push({ type: "text", text: text.trim()
@@ -80,6 +80,7 @@ export async function estimateFood(text: string, image?: { mime: string; data: s
     maxTokens: 4000,
     reasoning: "minimal",
     json: { name: "estimativa_refeicao", schema: SCHEMA },
+    usage: userId ? { userId, feature: "comida" } : undefined,
   });
   let raw = await ask();
   let parsed = parseLooseJson(raw);

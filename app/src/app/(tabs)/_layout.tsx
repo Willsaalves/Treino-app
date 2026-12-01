@@ -2,9 +2,10 @@ import { router } from "expo-router";
 import { Tabs } from "expo-router/tabs";
 import { C, Icon, IconButton, type IconName } from "@/components/ui";
 
-const icon = (name: IconName, active: IconName) => ({ focused }: { focused: boolean }) => (
-  <Icon name={focused ? active : name} size={23} color={focused ? C.text : C.muted} />
-);
+const icon = (name: IconName, active: IconName) => {
+  const TabIcon = ({ focused }: { focused: boolean }) => <Icon name={focused ? active : name} size={23} color={focused ? C.text : C.muted} />;
+  return TabIcon;
+};
 
 export default function TabsLayout() {
   return (

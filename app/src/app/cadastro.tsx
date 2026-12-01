@@ -29,11 +29,19 @@ export default function SignupScreen() {
 
   useEffect(() => { api<{ invite: boolean }>("/api/health").then((h) => setNeedInvite(h.invite)).catch(() => {}); }, []);
 
+  // Prévia do plano: busca ao chegar na etapa (o resultado só vale para a combinação step/respostas/tentativa atual)
+  const previewKey = step === STEP_PREVIEW ? JSON.stringify([answers, attempt]) : null;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  if (previewKey !== loadedKey) { setLoadedKey(previewKey); setPlan(null); setFatal(null); }
   useEffect(() => {
-    if (step !== STEP_PREVIEW) return;
-    setPlan(null); setFatal(null);
-    api<Plan>("/api/plan/preview", { body: { answers } }).then(setPlan).catch((e) => setFatal((e as Error).message));
-  }, [step, answers, attempt]);
+    if (!previewKey) return;
+    let alive = true;
+    const [ans] = JSON.parse(previewKey) as [Answers, number];
+    api<Plan>("/api/plan/preview", { body: { answers: ans } })
+      .then((p) => { if (alive) setPlan(p); })
+      .catch((e) => { if (alive) setFatal((e as Error).message); });
+    return () => { alive = false; };
+  }, [previewKey]);
 
   const validate = (): boolean => {
     const e: Record<string, string> = {};

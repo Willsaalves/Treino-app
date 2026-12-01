@@ -142,7 +142,7 @@ ${buildContext(userId)}
 ${message}` });
 
   const turns: Turn[] = [...history, { role: "user", content }];
-  const text = await askAI({ system: SYSTEM, turns });
+  const text = await askAI({ system: SYSTEM, turns, usage: { userId, feature: "coach" } });
 
   const ins = db.prepare("INSERT INTO coach_messages (user_id, role, content) VALUES (?, ?, ?)");
   ins.run(userId, "user", message);

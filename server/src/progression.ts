@@ -4,7 +4,7 @@ export type Suggestion = {
   weight: number | null;
   reps: number;
   reason: string;
-  last: { date: string; sets: { weight: number; reps: number }[] } | null;
+  last: { date: string; sets: { weight: number; reps: number; rir?: number | null }[] } | null;
 };
 
 /**
@@ -12,6 +12,7 @@ export type Suggestion = {
  * - Se na última sessão TODAS as séries prescritas bateram o topo da faixa com a mesma carga → sobe a carga
  *   (+2 kg halteres / +2,5 kg compostos / +1 kg isolados) e volta para o mínimo da faixa.
  * - Se alguma série ficou abaixo do mínimo duas sessões seguidas → reduz ~5%.
+ * - Se TODAS as séries com a carga de trabalho ficaram com RIR ≥ 3 (sobraram 3+ reps) dentro da faixa → carga leve, sobe.
  * - Caso contrário → mesma carga, buscar +1 repetição.
  */
 export function suggest(userId: number, exerciseId: string, sets: number, repMin: number, repMax: number, beforeDate?: string): Suggestion {
@@ -32,8 +33,8 @@ export function suggest(userId: number, exerciseId: string, sets: number, repMin
   }
 
   const load = (date: string) =>
-    db.prepare("SELECT weight, reps FROM set_logs WHERE user_id = ? AND exercise_id = ? AND date = ? ORDER BY set_number")
-      .all(userId, exerciseId, date) as { weight: number; reps: number }[];
+    db.prepare("SELECT weight, reps, rir FROM set_logs WHERE user_id = ? AND exercise_id = ? AND date = ? ORDER BY set_number")
+      .all(userId, exerciseId, date) as { weight: number; reps: number; rir: number | null }[];
 
   const last = load(dates[0].date);
   const topWeight = Math.max(...last.map((s) => s.weight));
@@ -43,6 +44,13 @@ export function suggest(userId: number, exerciseId: string, sets: number, repMin
   if (hitTop) {
     return { weight: round(topWeight + increment), reps: repMin,
       reason: `Bateu ${repMax} reps em todas as séries com ${topWeight} kg → sobe para ${round(topWeight + increment)} kg.`,
+      last: { date: dates[0].date, sets: last } };
+  }
+
+  const easy = working.length >= sets && working.every((s) => s.rir != null && s.rir >= 3 && s.reps >= repMin);
+  if (easy) {
+    return { weight: round(topWeight + increment), reps: repMin,
+      reason: `Sobraram 3+ reps em todas as séries com ${topWeight} kg (RIR) → carga leve, sobe para ${round(topWeight + increment)} kg.`,
       last: { date: dates[0].date, sets: last } };
   }
 

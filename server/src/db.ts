@@ -156,6 +156,23 @@ CREATE TABLE IF NOT EXISTS photo_analyses (
   content TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  feature TEXT NOT NULL,               -- coach | comida | fotos | relatorio
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS weekly_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week TEXT NOT NULL,                  -- segunda-feira da semana analisada
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS food_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -176,6 +193,10 @@ db.pragma(`user_version = ${SCHEMA_VERSION}`);
 // Colunas adicionadas depois da criação do banco
 const exCols = (db.prepare("PRAGMA table_info(exercises)").all() as { name: string }[]).map((c) => c.name);
 if (!exCols.includes("video_id")) db.exec("ALTER TABLE exercises ADD COLUMN video_id TEXT");
+// Descanso por exercício (segundos; vazio = automático pela faixa de reps) e RIR por série (reps que sobraram)
+const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
+if (!cols("workout_items").includes("rest_sec")) db.exec("ALTER TABLE workout_items ADD COLUMN rest_sec INTEGER");
+if (!cols("set_logs").includes("rir")) db.exec("ALTER TABLE set_logs ADD COLUMN rir INTEGER");
 
 seed(db);
 

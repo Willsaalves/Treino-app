@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { api, logout, useConfig, type Me } from "@/lib/api";
+import { api, logout, useConfig, type Me, type Status } from "@/lib/api";
 import { Button, C, Card, Chip, Divider, ErrorBox, H2, Input, Label, ListRow, Loading, P, Row, Screen } from "@/components/ui";
 
 const GOAL_FIELDS: [key: string, label: string][] = [
@@ -70,6 +70,9 @@ export default function ProfileScreen() {
         <ListRow icon="calendar-outline" title="Minha divisão" onPress={() => router.push("/divisao")} />
         <Divider />
         <ListRow icon="sparkles-outline" title="Refazer questionário do treino" subtitle="Mudou o objetivo ou a rotina?" onPress={() => router.push("/montar-treino")} />
+        <ListRow icon="time-outline" title="Histórico de treinos" onPress={() => router.push("/historico")} />
+        <ListRow icon="stats-chart-outline" title="Relatório da semana (IA)" onPress={() => router.push("/relatorio")} />
+        <ListRow icon="notifications-outline" title="Lembretes" subtitle="Pesagem, água, fotos e relatório" onPress={() => router.push("/lembretes")} />
       </Card>
 
       <Label style={{ marginTop: 8 }}>Seus dados</Label>
@@ -108,8 +111,38 @@ export default function ProfileScreen() {
       <Button title={saving ? "Salvando…" : "Salvar alterações"} onPress={save} disabled={saving} />
       <Card style={{ paddingVertical: 4 }}>
         <ListRow icon="server-outline" title="Servidor" subtitle={serverUrl} onPress={() => router.push("/servidor")} />
+        <StatusRows />
         <ListRow icon="log-out-outline" title="Sair da conta" danger onPress={signOut} />
       </Card>
     </Screen>
+  );
+}
+
+const FEATURE: Record<string, string> = { coach: "Coach", comida: "Comida", fotos: "Fotos", relatorio: "Relatório" };
+
+/** Último backup e custo da IA no mês (vem do servidor). */
+function StatusRows() {
+  const [st, setSt] = useState<Status | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<Status>("/api/status").then(setSt).catch(() => {}); }, []);
+  if (!st) return null;
+  const b = st.backup;
+  const backupText = !b.configured ? "Desligado (defina BACKUP_DIR no server/.env)"
+    : b.last ? `${b.last.ok ? "Último" : "Falhou"}: ${b.last.at.split("-").reverse().join("/")} · ${b.files} cópias guardadas` : "Ainda não feito";
+  const usd = (n: number) => `US$ ${n.toFixed(n < 1 ? 3 : 2).replace(".", ",")}`;
+  const aiText = st.ai.by_feature.length
+    ? `${usd(st.ai.total)} em ${st.ai.month.split("-").reverse().join("/")} · ` + st.ai.by_feature.map((f) => `${FEATURE[f.feature] ?? f.feature} ${f.calls}×`).join(", ")
+    : `Nada usado em ${st.ai.month.split("-").reverse().join("/")} ainda`;
+  const backupNow = async () => {
+    setBusy(true);
+    try { const r = await api<Status["backup"]>("/api/backup", { method: "POST", timeoutMs: 120000 }); setSt({ ...st, backup: r }); }
+    catch (e) { Alert.alert("Backup falhou", (e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <ListRow icon={b.last && !b.last.ok ? "warning-outline" : "cloud-done-outline"} title={busy ? "Fazendo backup…" : "Backup automático"} subtitle={backupText}
+        onPress={b.configured && !busy ? backupNow : undefined} />
+      <ListRow icon="cash-outline" title="Custo da IA no mês" subtitle={aiText} />
+    </>
   );
 }

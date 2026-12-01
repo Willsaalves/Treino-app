@@ -5,10 +5,12 @@ import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
-import { db, getSettings, setSettings, today, UPLOAD_DIR } from "./db.js";
+import { DATA_DIR, db, getSettings, setSettings, today, UPLOAD_DIR } from "./db.js";
 import { suggest } from "./progression.js";
 import { askCoach } from "./coach.js";
 import { analyzePhotos } from "./photoAnalysis.js";
+import { backupStatus, runBackup, scheduleBackups } from "./backup.js";
+import { weeklyReport } from "./weeklyReport.js";
 import { generatePlan, normalizeAnswers, type Answers } from "./generator.js";
 import { mediaFor, serveMedia } from "./media.js";
 import { DEFAULT_VIDEOS, parseYouTubeId } from "./videos.js";
@@ -21,6 +23,18 @@ import {
 import { log, LOG_FILE, requestLogger } from "./logger.js";
 
 const app = express();
+// Atrás do ngrok (que repassa pelo próprio PC): usa o IP real que vem em X-Forwarded-For
+app.set("trust proxy", "loopback");
+
+// Proteção contra tentativa e erro de senha/convite: N falhas na janela → bloqueia por um tempo
+const failures = new Map<string, number[]>();
+function tooMany(key: string, max: number, windowMs: number) {
+  const now = Date.now();
+  const list = (failures.get(key) ?? []).filter((t) => now - t < windowMs);
+  failures.set(key, list);
+  return list.length >= max ? Math.ceil((windowMs - (now - list[0])) / 60000) : 0;
+}
+function fail(key: string) { failures.set(key, [...(failures.get(key) ?? []), Date.now()]); }
 app.use(requestLogger);
 app.use(cors());
 // Limite alto porque as fotos chegam em base64 dentro do JSON (o fetch do Expo não envia arquivo por { uri } em FormData)
@@ -99,7 +113,10 @@ app.post("/api/plan/preview", (req, res) => res.json(buildPlan(req.body?.answers
 // ======================= CONTA =======================
 app.post("/api/auth/register", (req, res) => {
   const { name, email, password, invite, profile: rawProfile, answers: rawAnswers } = req.body ?? {};
-  if (INVITE && String(invite ?? "").trim() !== INVITE) return res.status(403).json({ error: "Código de convite inválido.", field: "invite" });
+  const inviteKey = `invite|${req.ip}`;
+  const waitInvite = tooMany(inviteKey, 10, 60 * 60_000);
+  if (waitInvite) return res.status(429).json({ error: `Muitas tentativas de código de convite. Tente de novo em ${waitInvite} min.` });
+  if (INVITE && String(invite ?? "").trim() !== INVITE) { fail(inviteKey); return res.status(403).json({ error: "Código de convite inválido.", field: "invite" }); }
   if (!name || String(name).trim().length < 2) return res.status(400).json({ error: "Informe seu nome.", field: "name" });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email ?? "").trim())) return res.status(400).json({ error: "E-mail inválido.", field: "email" });
   if (String(password ?? "").length < 6) return res.status(400).json({ error: "A senha precisa ter pelo menos 6 caracteres.", field: "password" });
@@ -123,9 +140,19 @@ app.post("/api/auth/register", (req, res) => {
 
 app.post("/api/auth/login", (req, res) => {
   const { email, password } = req.body ?? {};
-  const u = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(String(email ?? "").trim()) as
+  const mail = String(email ?? "").trim().toLowerCase();
+  // Limites: 5 erros por e-mail+IP e 20 por e-mail (de qualquer lugar) em 15 min
+  const k1 = `login|${mail}|${req.ip}`, k2 = `login|${mail}`;
+  const wait = tooMany(k1, 5, 15 * 60_000) || tooMany(k2, 20, 15 * 60_000);
+  if (wait) return res.status(429).json({ error: `Muitas tentativas erradas. Tente de novo em ${wait} min.` });
+  const u = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(mail) as
     { id: number; password_hash: string } | undefined;
-  if (!u || !verifyPassword(String(password ?? ""), u.password_hash)) return res.status(401).json({ error: "E-mail ou senha incorretos." });
+  if (!u || !verifyPassword(String(password ?? ""), u.password_hash)) {
+    fail(k1); fail(k2);
+    log.warn(`🔐 Login errado para ${mail} (ip ${req.ip})`);
+    return res.status(401).json({ error: "E-mail ou senha incorretos." });
+  }
+  failures.delete(k1);
   res.json({ token: createSession(u.id), user: publicUser(u.id) });
 });
 
@@ -214,14 +241,14 @@ app.post("/api/exercises", (req, res) => {
 });
 
 // ======================= DIVISÃO / TREINO =======================
-type ItemRow = { id: number; exercise_id: string; name: string; muscle: string; sets: number; rep_min: number; rep_max: number; position: number; notes: string | null };
+type ItemRow = { id: number; exercise_id: string; name: string; muscle: string; sets: number; rep_min: number; rep_max: number; position: number; notes: string | null; rest_sec: number | null };
 
 function dayWithItems(userId: number, weekday: number) {
   const day = db.prepare("SELECT id, weekday, name FROM workout_days WHERE user_id = ? AND weekday = ?").get(userId, weekday) as
     { id: number; weekday: number; name: string } | undefined;
   if (!day) return null;
   const items = (db.prepare(`
-    SELECT i.id, i.exercise_id, e.name, e.muscle, i.sets, i.rep_min, i.rep_max, i.position, i.notes
+    SELECT i.id, i.exercise_id, e.name, e.muscle, i.sets, i.rep_min, i.rep_max, i.position, i.notes, i.rest_sec
     FROM workout_items i JOIN exercises e ON e.id = i.exercise_id WHERE i.day_id = ? ORDER BY i.position`).all(day.id) as ItemRow[])
     .map((i) => ({ ...i, images: mediaFor(i.exercise_id, i.name).images }));
   return { ...day, items };
@@ -244,12 +271,26 @@ app.put("/api/days/:weekday", (req, res) => {
     const dayId = existing
       ? (db.prepare("UPDATE workout_days SET name = ? WHERE id = ?").run(name, existing.id), existing.id)
       : Number(db.prepare("INSERT INTO workout_days (user_id, weekday, name) VALUES (?, ?, ?)").run(req.userId, weekday, name).lastInsertRowid);
+    // O editor não manda observações nem descanso: preserva o que já estava salvo para o mesmo exercício
+    const keep = new Map((db.prepare("SELECT exercise_id, notes, rest_sec FROM workout_items WHERE day_id = ?").all(dayId) as
+      { exercise_id: string; notes: string | null; rest_sec: number | null }[]).map((r) => [r.exercise_id, r]));
     db.prepare("DELETE FROM workout_items WHERE day_id = ?").run(dayId);
-    const ins = db.prepare("INSERT INTO workout_items (day_id, exercise_id, sets, rep_min, rep_max, position, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    items.forEach((it: { exercise_id: string; sets: number; rep_min: number; rep_max: number; notes?: string }, i: number) =>
-      ins.run(dayId, it.exercise_id, it.sets, it.rep_min, it.rep_max, i, it.notes ?? null));
+    const ins = db.prepare("INSERT INTO workout_items (day_id, exercise_id, sets, rep_min, rep_max, position, notes, rest_sec) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    items.forEach((it: { exercise_id: string; sets: number; rep_min: number; rep_max: number; notes?: string; rest_sec?: number }, i: number) =>
+      ins.run(dayId, it.exercise_id, it.sets, it.rep_min, it.rep_max, i,
+        it.notes ?? keep.get(it.exercise_id)?.notes ?? null, it.rest_sec ?? keep.get(it.exercise_id)?.rest_sec ?? null));
   })();
   res.json(dayWithItems(req.userId, weekday));
+});
+
+// Descanso de um exercício da divisão (segundos; null = automático pela faixa de repetições)
+app.put("/api/workout-items/:id/rest", (req, res) => {
+  const rest = req.body?.rest_sec == null ? null : Math.round(Number(req.body.rest_sec));
+  if (rest != null && !(rest >= 15 && rest <= 600)) return res.status(400).json({ error: "Descanso entre 15 s e 10 min." });
+  const r = db.prepare(`UPDATE workout_items SET rest_sec = ? WHERE id = ? AND day_id IN (SELECT id FROM workout_days WHERE user_id = ?)`)
+    .run(rest, Number(req.params.id), req.userId);
+  if (!r.changes) return res.status(404).json({ error: "Exercício não encontrado na sua divisão." });
+  res.json({ ok: true, rest_sec: rest });
 });
 
 app.delete("/api/days/:weekday", (req, res) => {
@@ -278,7 +319,7 @@ app.get("/api/workout", (req, res) => {
     { name: string; done: string; total: number; finished_at: string } | undefined;
   const session = s ? { ...s, done: JSON.parse(s.done) as string[] } : null;
   if (!day) return res.json({ date, weekday, rest: true, items: [], session });
-  const logsStmt = db.prepare("SELECT id, set_number, weight, reps FROM set_logs WHERE user_id = ? AND exercise_id = ? AND date = ? ORDER BY set_number");
+  const logsStmt = db.prepare("SELECT id, set_number, weight, reps, rir FROM set_logs WHERE user_id = ? AND exercise_id = ? AND date = ? ORDER BY set_number");
   res.json({
     date, weekday, rest: false, name: day.name, session,
     items: day.items.map((it) => ({
@@ -355,13 +396,14 @@ app.delete("/api/workout/finish", (req, res) => {
 
 // Registra (ou corrige) uma série
 app.post("/api/logs", (req, res) => {
-  const { date = today(), exercise_id, set_number, weight, reps } = req.body ?? {};
+  const { date = today(), exercise_id, set_number, weight, reps, rir = null } = req.body ?? {};
   if (!isDate(date) || !exercise_id || !(set_number >= 1) || !(weight >= 0) || !(reps >= 0))
     return res.status(400).json({ error: "date, exercise_id, set_number, weight e reps são obrigatórios" });
+  const rirVal = rir == null || rir === "" ? null : Math.max(0, Math.min(10, Math.round(Number(rir))));
   const id = db.transaction(() => {
     db.prepare("DELETE FROM set_logs WHERE user_id = ? AND date = ? AND exercise_id = ? AND set_number = ?").run(req.userId, date, exercise_id, set_number);
-    return db.prepare("INSERT INTO set_logs (user_id, date, exercise_id, set_number, weight, reps) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(req.userId, date, exercise_id, set_number, weight, reps).lastInsertRowid;
+    return db.prepare("INSERT INTO set_logs (user_id, date, exercise_id, set_number, weight, reps, rir) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(req.userId, date, exercise_id, set_number, weight, reps, Number.isNaN(rirVal) ? null : rirVal).lastInsertRowid;
   })();
   res.status(201).json({ id: Number(id) });
 });
@@ -445,7 +487,7 @@ app.post("/api/diet/estimate", foodPhoto.single("photo"), wrap(async (req, res) 
   const img = fromJson ?? (req.file ? { mime: sniffImage(req.file.buffer) ?? req.file.mimetype, buffer: req.file.buffer } : null);
   if (!text.trim() && !img) return res.status(400).json({ error: "Descreva o que comeu ou envie uma foto." });
   if (img && img.buffer.length > maxBytes) return res.status(400).json({ error: "Foto grande demais. Tire de novo ou escolha outra." });
-  res.json(await estimateFood(text, img ? { mime: img.mime, data: img.buffer.toString("base64") } : undefined));
+  res.json(await estimateFood(text, img ? { mime: img.mime, data: img.buffer.toString("base64") } : undefined, req.userId));
 }));
 
 app.post("/api/diet/foods", (req, res) => {
@@ -560,6 +602,27 @@ app.delete("/api/photos/analyses/:id", (req, res) => {
   res.json({ ok: true });
 });
 
+// Relatório semanal da IA
+app.get("/api/reports/weekly", (req, res) => {
+  res.json(db.prepare("SELECT id, week, content, created_at FROM weekly_reports WHERE user_id = ? ORDER BY week DESC LIMIT 12").all(req.userId));
+});
+app.post("/api/reports/weekly", wrap(async (req, res) => {
+  res.json(await weeklyReport(req.userId));
+}));
+
+// Status: backup e custo da IA no mês
+app.get("/api/status", (req, res) => {
+  const month = today().slice(0, 7);
+  const ai = db.prepare(`SELECT feature, COUNT(*) AS calls, ROUND(SUM(cost_usd), 4) AS cost FROM ai_usage
+    WHERE user_id = ? AND substr(created_at, 1, 7) = ? GROUP BY feature ORDER BY cost DESC`).all(req.userId, month) as { feature: string; calls: number; cost: number }[];
+  const total = ai.reduce((a, x) => a + (x.cost ?? 0), 0);
+  res.json({ backup: backupStatus(), ai: { month, total: Math.round(total * 10000) / 10000, by_feature: ai } });
+});
+app.post("/api/backup", wrap(async (_req, res) => {
+  await runBackup();
+  res.json(backupStatus());
+}));
+
 // Fotos só para o dono
 app.get("/photos/:filename", (req, res) => {
   const p = db.prepare("SELECT filename FROM photos WHERE filename = ? AND user_id = ?").get(req.params.filename, req.userId) as { filename: string } | undefined;
@@ -600,12 +663,37 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
 });
 
 const PORT = Number(process.env.PORT ?? 3333);
-app.listen(PORT, "0.0.0.0", () => {
+
+// Um servidor só: se outro já está rodando (outra janela ou a tarefa), este não sobe.
+// Sem isso, várias cópias abriam o ngrok e faziam backup ao mesmo tempo.
+const PID_FILE = path.join(DATA_DIR, "server.pid");
+try {
+  const other = Number(fs.readFileSync(PID_FILE, "utf8"));
+  if (other && other !== process.pid) {
+    let alive = false;
+    try { process.kill(other, 0); alive = true; } catch { /* processo não existe mais */ }
+    if (alive) {
+      log.error(`⛔ Já existe um servidor do Treino rodando (processo ${other}). Feche a outra janela ou use só a tarefa "Treino Servidor".`);
+      process.exit(1);
+    }
+  }
+} catch { /* sem arquivo: primeira vez */ }
+fs.writeFileSync(PID_FILE, String(process.pid));
+const releasePid = () => { try { if (fs.readFileSync(PID_FILE, "utf8") === String(process.pid)) fs.rmSync(PID_FILE); } catch { /* ok */ } };
+process.on("exit", releasePid);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => process.exit(0));
+
+const server = app.listen(PORT, "0.0.0.0", () => {
   log.info(`🏋️  Servidor do Treino rodando em http://0.0.0.0:${PORT}`);
   log.info(`📝 Log em ${LOG_FILE()}`);
   log.info(INVITE ? "🔒 Cadastro exige o código de convite (APP_TOKEN)" : "⚠️  Sem APP_TOKEN: qualquer aparelho na sua rede pode criar conta");
   startPublicTunnel();
+  scheduleBackups();
+});server.on("error", (e: NodeJS.ErrnoException) => {
+  log.error(e.code === "EADDRINUSE" ? `⛔ A porta ${PORT} já está em uso por outro programa.` : `⛔ Servidor não subiu: ${e.message}`);
+  process.exit(1);
 });
+
 
 /** Endereço fixo na internet (ngrok): o app publicado acessa o servidor de qualquer rede (Wi-Fi ou 4G/5G). */
 async function startPublicTunnel(attempt = 1): Promise<void> {

@@ -13,6 +13,7 @@ export default function ExerciseScreen() {
   const [error, setError] = useState<string | null>(null);
   const [editVideo, setEditVideo] = useState(false);
   const [videoLink, setVideoLink] = useState("");
+  const [metric, setMetric] = useState<"e1rm" | "top_weight">("e1rm");
 
   const load = useCallback(async () => {
     try { setError(null); setEx(await api<ExerciseDetail>(`/api/exercises/${id}`)); } catch (e) { setError((e as Error).message); }
@@ -94,8 +95,15 @@ export default function ExerciseScreen() {
         <H2>Sua evolução</H2>
         {hist.length === 0 ? <P muted>Registre séries deste exercício para ver sua evolução aqui.</P> : (
           <>
-            <P muted style={{ fontSize: 14 }}>Força estimada (1RM) por sessão</P>
-            <LineChart unit="kg" points={hist.map((h) => ({ label: h.date.slice(5).split("-").reverse().join("/"), value: h.e1rm }))} />
+            <Row>
+              <Chip label="Força (1RM)" active={metric === "e1rm"} onPress={() => setMetric("e1rm")} />
+              <Chip label="Carga máxima" active={metric === "top_weight"} onPress={() => setMetric("top_weight")} />
+            </Row>
+            <P muted style={{ fontSize: 13 }}>
+              {metric === "e1rm" ? "Quanto você levantaria 1 vez, estimado pela melhor série de cada treino." : "Maior carga usada em cada treino."}
+              {"  "}Recorde: {Math.max(...hist.map((h) => h.top_weight))} kg · 1RM {Math.max(...hist.map((h) => h.e1rm))} kg
+            </P>
+            <LineChart unit="kg" points={hist.map((h) => ({ label: h.date.slice(5).split("-").reverse().join("/"), value: h[metric] }))} />
             {ex.history.slice(0, 6).map((h) => (
               <Row key={h.date} style={{ justifyContent: "space-between" }}>
                 <Text style={{ color: C.muted }}>{h.date.split("-").reverse().join("/")}</Text>
