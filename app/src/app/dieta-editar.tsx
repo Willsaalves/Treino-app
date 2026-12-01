@@ -36,7 +36,7 @@ export default function EditDietScreen() {
 
   return (
     <Screen>
-      <P muted>Total do plano: ~{totP} g de proteína · ~{totK} kcal. Um item por linha.</P>
+      <P muted style={{ fontSize: 14 }}>Total do plano: {totP} g de proteína · {totK} kcal. Escreva um alimento por linha.</P>
       {meals.map((m, i) => (
         <Card key={m.id ?? `new-${i}`}>
           <Row>
@@ -48,10 +48,10 @@ export default function EditDietScreen() {
             <View style={{ flex: 1 }}><Input label="Proteína (g)" value={m.protein_g} onChangeText={(v) => update(i, { protein_g: v })} keyboardType="number-pad" /></View>
             <View style={{ flex: 1 }}><Input label="kcal" value={m.kcal} onChangeText={(v) => update(i, { kcal: v })} keyboardType="number-pad" /></View>
           </Row>
-          <Button title="Remover refeição" variant="danger" small onPress={() => setMeals((a) => a!.filter((_, j) => j !== i))} />
+          <Button title="Remover refeição" icon="trash-outline" variant="danger" small onPress={() => setMeals((a) => a!.filter((_, j) => j !== i))} />
         </Card>
       ))}
-      <Button title="+ Adicionar refeição" variant="ghost"
+      <Button title="Adicionar refeição" icon="add" variant="secondary"
         onPress={() => setMeals((a) => [...a!, { time: "16:00", name: "Lanche", items: "", protein_g: "0", kcal: "0" }])} />
       <Button title="Salvar plano" onPress={save} />
     </Screen>
