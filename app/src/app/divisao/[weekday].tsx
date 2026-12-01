@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { api, WEEKDAYS, type Day, type Exercise } from "@/lib/api";
-import { Button, C, Card, Input, Loading, P, Row, Screen } from "@/components/ui";
+import { ExerciseThumb } from "@/components/ExerciseMedia";
+import { Button, C, Card, IconButton, Input, Loading, P, Row, Screen } from "@/components/ui";
 
-type Item = { exercise_id: string; name: string; sets: string; rep_min: string; rep_max: string };
+type Item = { exercise_id: string; name: string; sets: string; rep_min: string; rep_max: string; images: string[] };
 
 export default function EditDayScreen() {
   const weekday = Number(useLocalSearchParams<{ weekday: string }>().weekday);
@@ -18,7 +19,7 @@ export default function EditDayScreen() {
     Promise.all([api<Day[]>("/api/days"), api<Exercise[]>("/api/exercises")]).then(([days, exs]) => {
       const d = days.find((x) => x.weekday === weekday);
       setName(d?.name ?? "");
-      setItems(d?.items.map((i) => ({ exercise_id: i.exercise_id, name: i.name, sets: String(i.sets), rep_min: String(i.rep_min), rep_max: String(i.rep_max) })) ?? []);
+      setItems(d?.items.map((i) => ({ exercise_id: i.exercise_id, name: i.name, sets: String(i.sets), rep_min: String(i.rep_min), rep_max: String(i.rep_max), images: i.images })) ?? []);
       setExercises(exs);
     }).catch((e) => Alert.alert("Erro", (e as Error).message));
   }, [weekday]);
@@ -31,8 +32,8 @@ export default function EditDayScreen() {
   });
 
   const pick = (ex: Exercise) => {
-    if (picker?.index == null) setItems((a) => [...a!, { exercise_id: ex.id, name: ex.name, sets: "3", rep_min: "8", rep_max: "12" }]);
-    else update(picker.index, { exercise_id: ex.id, name: ex.name });
+    if (picker?.index == null) setItems((a) => [...a!, { exercise_id: ex.id, name: ex.name, sets: "3", rep_min: "8", rep_max: "12", images: ex.images }]);
+    else update(picker.index, { exercise_id: ex.id, name: ex.name, images: ex.images });
     setPicker(null); setQ("");
   };
 
@@ -62,15 +63,17 @@ export default function EditDayScreen() {
 
       {items.map((it, i) => (
         <Card key={`${it.exercise_id}-${i}`}>
-          <Row style={{ justifyContent: "space-between" }}>
-            <Pressable onPress={() => setPicker({ index: i })} style={{ flex: 1 }}>
-              <Text style={{ color: C.text, fontSize: 16, fontWeight: "700" }}>{it.name} <Text style={{ color: C.muted, fontSize: 13 }}>trocar</Text></Text>
+          <Row style={{ gap: 12 }}>
+            <Pressable onPress={() => setPicker({ index: i })} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <ExerciseThumb images={it.images} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: C.text, fontSize: 15, fontWeight: "700" }}>{it.name}</Text>
+                <Text style={{ color: C.muted, fontSize: 13 }}>Toque para trocar</Text>
+              </View>
             </Pressable>
-            <Row>
-              <Button title="↑" variant="ghost" small onPress={() => move(i, -1)} />
-              <Button title="↓" variant="ghost" small onPress={() => move(i, 1)} />
-              <Button title="✕" variant="danger" small onPress={() => setItems((a) => a!.filter((_, j) => j !== i))} />
-            </Row>
+            <IconButton name="chevron-up" size={20} color={C.muted} onPress={() => move(i, -1)} />
+            <IconButton name="chevron-down" size={20} color={C.muted} onPress={() => move(i, 1)} />
+            <IconButton name="trash-outline" size={20} color={C.danger} onPress={() => setItems((a) => a!.filter((_, j) => j !== i))} />
           </Row>
           <Row>
             <View style={{ flex: 1 }}><Input label="Séries" value={it.sets} onChangeText={(v) => update(i, { sets: v })} keyboardType="number-pad" /></View>
@@ -80,21 +83,26 @@ export default function EditDayScreen() {
         </Card>
       ))}
 
-      <Button title="+ Adicionar exercício" variant="ghost" onPress={() => setPicker({ index: null })} />
+      <Button title="Adicionar exercício" icon="add" variant="secondary" onPress={() => setPicker({ index: null })} />
       <Button title="Salvar" onPress={save} />
 
       <Modal visible={!!picker} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPicker(null)}>
         <View style={{ flex: 1, backgroundColor: C.bg, padding: 16, gap: 10 }}>
           <Row style={{ justifyContent: "space-between" }}>
-            <Text style={{ color: C.text, fontSize: 18, fontWeight: "800" }}>Escolher exercício</Text>
-            <Button title="Fechar" variant="ghost" small onPress={() => setPicker(null)} />
+            <Text style={{ color: C.text, fontSize: 20, fontWeight: "800" }}>Escolher exercício</Text>
+            <IconButton name="close" onPress={() => setPicker(null)} />
           </Row>
           <Input value={q} onChangeText={setQ} placeholder="Buscar…" autoFocus />
-          <ScrollView contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ gap: 2 }} keyboardShouldPersistTaps="handled">
             {filtered.map((e) => (
-              <Pressable key={e.id} onPress={() => pick(e)} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border }}>
-                <Text style={{ color: C.text, fontSize: 15 }}>{e.name}</Text>
-                <Text style={{ color: C.muted, fontSize: 12 }}>{e.muscle} · {e.equipment}</Text>
+              <Pressable key={e.id} onPress={() => pick(e)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <Row style={{ gap: 12, paddingVertical: 8 }}>
+                  <ExerciseThumb images={e.images} size={44} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: C.text, fontSize: 15, fontWeight: "500" }}>{e.name}</Text>
+                    <Text style={{ color: C.muted, fontSize: 12 }}>{e.muscle} · {e.equipment}</Text>
+                  </View>
+                </Row>
               </Pressable>
             ))}
           </ScrollView>

@@ -3,7 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, T
 import { useFocusEffect } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { api, type CoachMsg } from "@/lib/api";
-import { Button, C, Chip, ErrorBox, Loading, Row } from "@/components/ui";
+import { C, Chip, ErrorBox, Icon, Loading, Row } from "@/components/ui";
 
 const QUICK = [
   "Revise minha semana de treino e diga o que ajustar",
@@ -59,10 +59,9 @@ export default function CoachScreen() {
             {msgs.map((m) => (
               <View key={m.id} style={{
                 alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "88%",
-                backgroundColor: m.role === "user" ? C.accent : C.card, borderRadius: 14, padding: 12,
-                borderWidth: m.role === "user" ? 0 : 1, borderColor: C.border,
+                backgroundColor: m.role === "user" ? C.primary : C.card, borderRadius: 18, padding: 12, paddingHorizontal: 14,
               }}>
-                <Text style={{ color: C.text, fontSize: 15, lineHeight: 21 }} selectable>{m.content}</Text>
+                <Text style={{ color: m.role === "user" ? C.onPrimary : C.text, fontSize: 15, lineHeight: 21 }} selectable>{m.content}</Text>
               </View>
             ))}
             {sending && <Text style={{ color: C.muted }}>Coach analisando seus dados…</Text>}
@@ -78,18 +77,21 @@ export default function CoachScreen() {
         )}
       </ScrollView>
 
-      <View style={{ borderTopWidth: 1, borderTopColor: C.border, padding: 10, gap: 8, backgroundColor: C.bg }}>
+      <View style={{ borderTopWidth: 0.5, borderTopColor: C.border, padding: 12, gap: 10, backgroundColor: C.card }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {QUICK.map((q) => <Chip key={q} label={q} onPress={() => send(q)} />)}
         </ScrollView>
         <Row>
           <Text style={{ color: C.muted, fontSize: 12 }}>Enviar fotos</Text>
-          <Switch value={photos} onValueChange={setPhotos} trackColor={{ true: C.accent }} />
+          <Switch value={photos} onValueChange={setPhotos} trackColor={{ true: C.primary }} />
         </Row>
         <Row>
           <TextInput value={text} onChangeText={setText} placeholder="Pergunte ao coach…" placeholderTextColor={C.muted} multiline
-            style={{ flex: 1, color: C.text, backgroundColor: C.cardAlt, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, maxHeight: 120, fontSize: 16 }} />
-          <Button title="↑" onPress={() => send(text)} disabled={sending || !text.trim()} small />
+            style={{ flex: 1, color: C.text, backgroundColor: C.cardAlt, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 10, maxHeight: 120, fontSize: 16 }} />
+          <Pressable onPress={() => send(text)} disabled={sending || !text.trim()}
+            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", opacity: sending || !text.trim() ? 0.3 : 1 }}>
+            <Icon name="arrow-up" size={20} color={C.onPrimary} />
+          </Pressable>
         </Row>
       </View>
     </KeyboardAvoidingView>

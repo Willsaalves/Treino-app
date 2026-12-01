@@ -4,7 +4,7 @@ export type Suggestion = {
   weight: number | null;
   reps: number;
   reason: string;
-  last: { date: string; sets: { weight: number; reps: number }[] } | null;
+  last: { date: string; sets: { weight: number; reps: number; rir?: number | null }[] } | null;
 };
 
 /**
@@ -12,9 +12,10 @@ export type Suggestion = {
  * - Se na última sessão TODAS as séries prescritas bateram o topo da faixa com a mesma carga → sobe a carga
  *   (+2 kg halteres / +2,5 kg compostos / +1 kg isolados) e volta para o mínimo da faixa.
  * - Se alguma série ficou abaixo do mínimo duas sessões seguidas → reduz ~5%.
+ * - Se TODAS as séries com a carga de trabalho ficaram com RIR ≥ 3 (sobraram 3+ reps) dentro da faixa → carga leve, sobe.
  * - Caso contrário → mesma carga, buscar +1 repetição.
  */
-export function suggest(exerciseId: string, sets: number, repMin: number, repMax: number, beforeDate?: string): Suggestion {
+export function suggest(userId: number, exerciseId: string, sets: number, repMin: number, repMax: number, beforeDate?: string): Suggestion {
   const ex = db.prepare("SELECT kind, equipment FROM exercises WHERE id = ?").get(exerciseId) as
     { kind: string; equipment: string } | undefined;
   // halteres costumam ir de 2 em 2 kg; barra/máquina composto +2,5; isolados +1
@@ -22,9 +23,9 @@ export function suggest(exerciseId: string, sets: number, repMin: number, repMax
 
   const dates = db
     .prepare(
-      `SELECT DISTINCT date FROM set_logs WHERE exercise_id = ? ${beforeDate ? "AND date < ?" : ""}
+      `SELECT DISTINCT date FROM set_logs WHERE user_id = ? AND exercise_id = ? ${beforeDate ? "AND date < ?" : ""}
        ORDER BY date DESC LIMIT 2`)
-    .all(...(beforeDate ? [exerciseId, beforeDate] : [exerciseId])) as { date: string }[];
+    .all(...(beforeDate ? [userId, exerciseId, beforeDate] : [userId, exerciseId])) as { date: string }[];
 
   if (dates.length === 0) {
     return { weight: null, reps: repMin, reason: "Primeira vez: escolha uma carga em que você chegue a " +
@@ -32,8 +33,8 @@ export function suggest(exerciseId: string, sets: number, repMin: number, repMax
   }
 
   const load = (date: string) =>
-    db.prepare("SELECT weight, reps FROM set_logs WHERE exercise_id = ? AND date = ? ORDER BY set_number")
-      .all(exerciseId, date) as { weight: number; reps: number }[];
+    db.prepare("SELECT weight, reps, rir FROM set_logs WHERE user_id = ? AND exercise_id = ? AND date = ? ORDER BY set_number")
+      .all(userId, exerciseId, date) as { weight: number; reps: number; rir: number | null }[];
 
   const last = load(dates[0].date);
   const topWeight = Math.max(...last.map((s) => s.weight));
@@ -43,6 +44,13 @@ export function suggest(exerciseId: string, sets: number, repMin: number, repMax
   if (hitTop) {
     return { weight: round(topWeight + increment), reps: repMin,
       reason: `Bateu ${repMax} reps em todas as séries com ${topWeight} kg → sobe para ${round(topWeight + increment)} kg.`,
+      last: { date: dates[0].date, sets: last } };
+  }
+
+  const easy = working.length >= sets && working.every((s) => s.rir != null && s.rir >= 3 && s.reps >= repMin);
+  if (easy) {
+    return { weight: round(topWeight + increment), reps: repMin,
+      reason: `Sobraram 3+ reps em todas as séries com ${topWeight} kg (RIR) → carga leve, sobe para ${round(topWeight + increment)} kg.`,
       last: { date: dates[0].date, sets: last } };
   }
 

@@ -5,7 +5,7 @@
 import seed from "./seed.json";
 
 type Ex = (typeof seed.exercises)[number];
-type Log = { id: number; date: string; exercise_id: string; set_number: number; weight: number; reps: number };
+type Log = { id: number; date: string; exercise_id: string; set_number: number; weight: number; reps: number; rir?: number | null };
 
 let nextId = 1000;
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -19,7 +19,7 @@ const exercises: Ex[] = seed.exercises.map((e) => ({ ...e }));
 let days = seed.split.map((d, i) => ({
   id: i + 1, weekday: d.weekday, name: d.name,
   items: (d.items as [string, number, number, number][]).map(([exercise_id, sets, rep_min, rep_max], j) =>
-    ({ id: i * 100 + j, exercise_id, sets, rep_min, rep_max, notes: null as string | null })),
+    ({ id: i * 100 + j, exercise_id, sets, rep_min, rep_max, notes: null as string | null, rest_sec: null as number | null })),
 }));
 let meals = seed.meals.map((m, i) => ({ id: i + 1, ...m }));
 const settings: Record<string, string> = { ...seed.settings, profile_notes: "Treino às 07h30. (dados de demonstração)" };
@@ -145,8 +145,8 @@ export async function mockApi(path: string, opts: Opts): Promise<unknown> {
       const date = q.get("date") ?? today();
       const weekday = weekdayOf(date);
       const d = days.find((x) => x.weekday === weekday);
-      if (!d) return { date, weekday, rest: true, items: [] };
-      return { date, weekday, rest: false, name: d.name, items: dayView(d).items.map((it) => ({
+      if (!d) return { date, weekday, rest: true, items: [], session: null };
+      return { date, weekday, rest: false, name: d.name, session: null, items: dayView(d).items.map((it) => ({
         ...it, suggestion: suggest(it.exercise_id, it.sets, it.rep_min, it.rep_max, date),
         logged: logs.filter((l) => l.exercise_id === it.exercise_id && l.date === date).sort((a, c) => a.set_number - c.set_number),
       })) };
@@ -154,14 +154,14 @@ export async function mockApi(path: string, opts: Opts): Promise<unknown> {
     case key === "POST /api/logs": {
       const date = b.date ?? today();
       for (let i = logs.length - 1; i >= 0; i--) if (logs[i].date === date && logs[i].exercise_id === b.exercise_id && logs[i].set_number === b.set_number) logs.splice(i, 1);
-      const id = nextId++; logs.push({ id, date, exercise_id: b.exercise_id, set_number: b.set_number, weight: b.weight, reps: b.reps });
+      const id = nextId++; logs.push({ id, date, exercise_id: b.exercise_id, set_number: b.set_number, weight: b.weight, reps: b.reps, rir: b.rir ?? null });
       return { id };
     }
 
     case key === "GET /api/days": return [...days].sort((a, c) => a.weekday - c.weekday).map(dayView);
     case method === "PUT" && seg[1] === "days": {
       const wd = Number(seg[2]);
-      const items = (b.items as any[]).map((it, j) => ({ id: nextId++ + j, exercise_id: it.exercise_id, sets: it.sets, rep_min: it.rep_min, rep_max: it.rep_max, notes: null }));
+      const items = (b.items as any[]).map((it, j) => ({ id: nextId++ + j, exercise_id: it.exercise_id, sets: it.sets, rep_min: it.rep_min, rep_max: it.rep_max, notes: null, rest_sec: null as number | null }));
       const ex = days.find((d) => d.weekday === wd);
       if (ex) { ex.name = b.name; ex.items = items; } else days.push({ id: nextId++, weekday: wd, name: b.name, items });
       return dayView(days.find((d) => d.weekday === wd)!);
@@ -210,13 +210,46 @@ export async function mockApi(path: string, opts: Opts): Promise<unknown> {
     case key === "POST /api/metrics": { const id = nextId++; metrics.push({ id, date: b.date ?? today(), weight: b.weight ?? null, waist: b.waist ?? null }); return { id }; }
     case method === "DELETE" && seg[1] === "metrics": { const i = metrics.findIndex((m) => m.id === Number(seg[2])); if (i >= 0) metrics.splice(i, 1); return { ok: true }; }
     case key === "POST /api/photos": {
+      // O app manda a foto em base64 no JSON (ou, em versões antigas, como arquivo no FormData)
       const file = opts.form?.get("photo");
-      if (!(file instanceof Blob)) throw new Error("Envie uma imagem");
+      const filename = b.image_base64 ? `data:${b.mime ?? "image/jpeg"};base64,${b.image_base64}`
+        : file instanceof Blob ? URL.createObjectURL(file) : null;
+      if (!filename) throw new Error("Envie uma imagem");
       const id = nextId++;
-      photos.push({ id, date: String(opts.form!.get("date") ?? today()), pose: String(opts.form!.get("pose") ?? "frente"), filename: URL.createObjectURL(file) });
-      return { id };
+      photos.push({ id, date: String(b.date ?? opts.form?.get("date") ?? today()), pose: String(b.pose ?? opts.form?.get("pose") ?? "frente"), filename });
+      return { id, filename };
     }
     case method === "DELETE" && seg[1] === "photos": { const i = photos.findIndex((x) => x.id === Number(seg[2])); if (i >= 0) photos.splice(i, 1); return { ok: true }; }
+
+    // ---- Rotas das versões novas (conta, histórico, relatório, status) ----
+    case key === "GET /api/me": return { id: 1, name: "Demonstração", email: "demo@treino.app", sex: "m", age: 30, height_cm: 178, settings };
+    case key === "POST /api/auth/logout": return { ok: true };
+    case method === "PUT" && seg[1] === "workout-items": {
+      const it = days.flatMap((d) => d.items).find((x) => x.id === Number(seg[2]));
+      if (it) it.rest_sec = b.rest_sec ?? null;
+      return { ok: true, rest_sec: b.rest_sec ?? null };
+    }
+    case key === "POST /api/workout/finish": case key === "DELETE /api/workout/finish": return { ok: true };
+    case key === "GET /api/history": {
+      const byDate = new Map<string, Log[]>();
+      logs.forEach((l) => byDate.set(l.date, [...(byDate.get(l.date) ?? []), l]));
+      return [...byDate.entries()].sort((a, c) => c[0].localeCompare(a[0])).map(([date, ls]) => {
+        const ids = [...new Set(ls.map((l) => l.exercise_id))];
+        const exs = ids.map((id) => {
+          const e = exercises.find((x) => x.id === id);
+          const sets = ls.filter((l) => l.exercise_id === id).map((l) => ({ weight: l.weight, reps: l.reps }));
+          const before = logs.filter((l) => l.exercise_id === id && l.date < date).map((l) => l.weight);
+          return { exercise_id: id, name: e?.name ?? id, muscle: e?.muscle ?? "", sets, pr: before.length > 0 && Math.max(...sets.map((x) => x.weight)) > Math.max(...before) };
+        });
+        return { date, name: days.find((d) => d.weekday === weekdayOf(date))?.name ?? "Treino", finished: false, done: 0, total: 0,
+          sets: ls.length, volume: Math.round(ls.reduce((a, l) => a + l.weight * l.reps, 0)), exercises: exs };
+      });
+    }
+    case key === "GET /api/photos/analyses": case key === "GET /api/reports/weekly": return [];
+    case key === "POST /api/photos/analyze": case key === "POST /api/reports/weekly":
+      throw new Error("A análise com IA não funciona no modo demonstração (precisa do servidor com a chave de IA).");
+    case key === "GET /api/status":
+      return { backup: { configured: false, dir: "", last: null, files: 0 }, ai: { month: today().slice(0, 7), total: 0, by_feature: [] } };
 
     case key === "GET /api/coach/messages": return coach;
     case key === "DELETE /api/coach/messages": coach = []; return { ok: true };

@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { DEFAULT_VIDEOS } from "./videos.js";
 
 type Ex = {
   id: string;
@@ -174,6 +175,23 @@ export const EXERCISES: Ex[] = [
     mistakes: "Quicar; amplitude curta.",
     substitutes: [] },
 
+  { id: "agachamento-goblet", name: "Agachamento goblet", muscle: "Quadríceps / glúteo", equipment: "Halter / kettlebell", kind: "compound",
+    execution: "Segure um halter em pé junto ao peito. Pés um pouco mais abertos que os ombros, desça entre as pernas mantendo o tronco ereto e suba empurrando o chão.",
+    mistakes: "Joelhos para dentro; tirar o calcanhar do chão; afastar o halter do peito.",
+    substitutes: ["leg-press", "agachamento"] },
+  { id: "afundo-bulgaro", name: "Agachamento búlgaro", muscle: "Quadríceps / glúteo", equipment: "Halteres + banco", kind: "compound",
+    execution: "Pé de trás apoiado no banco, pé da frente afastado. Desça o joelho de trás em direção ao chão com o tronco levemente inclinado e suba pela perna da frente. Faça todas as reps de um lado e depois do outro.",
+    mistakes: "Pé da frente perto demais do banco; joelho da frente desabando para dentro.",
+    substitutes: ["leg-press", "agachamento-goblet"] },
+  { id: "elevacao-pelvica", name: "Elevação pélvica (hip thrust)", muscle: "Glúteo", equipment: "Barra / halter + banco", kind: "compound",
+    execution: "Escápulas apoiadas no banco, peso sobre o quadril, pés firmes. Suba o quadril até alinhar tronco e coxas, contraia o glúteo 1 s no topo e desça controlando.",
+    mistakes: "Hiperestender a lombar no topo; pés longe demais (vira posterior).",
+    substitutes: ["stiff", "mesa-flexora"] },
+  { id: "flexao", name: "Flexão de braço", muscle: "Peito", equipment: "Peso corporal", kind: "compound",
+    execution: "Mãos um pouco mais abertas que os ombros, corpo em linha reta. Desça até o peito quase tocar o chão com os cotovelos a ~45° do tronco e empurre. Fácil demais? Pés elevados ou mochila com peso.",
+    mistakes: "Quadril caído; cotovelos abertos a 90°; meia amplitude.",
+    substitutes: ["supino-reto-halter", "chest-press"] },
+
   // ---------- CORE ----------
   { id: "abdominal-polia", name: "Abdominal na polia", muscle: "Abdômen", equipment: "Polia alta + corda", kind: "isolation",
     execution: "Ajoelhado, corda atrás da cabeça. Enrole o tronco levando os cotovelos em direção aos joelhos, sem mexer o quadril.",
@@ -189,72 +207,17 @@ export const EXERCISES: Ex[] = [
     substitutes: ["abdominal-polia"] },
 ];
 
-// Divisão de 5 dias combinada no chat
-export const SPLIT: { weekday: number; name: string; items: [string, number, number, number][] }[] = [
-  { weekday: 1, name: "Costas + bíceps", items: [
-    ["puxada-aberta", 4, 8, 12], ["remada-curvada", 3, 8, 10], ["remada-unilateral", 3, 10, 12],
-    ["pullover-polia", 3, 12, 15], ["rosca-direta", 3, 8, 12], ["rosca-martelo", 3, 10, 12] ] },
-  { weekday: 2, name: "Peito + ombro + tríceps", items: [
-    ["supino-inclinado-halter", 4, 8, 10], ["chest-press", 3, 8, 12], ["crucifixo-polia", 3, 12, 15],
-    ["desenvolvimento-halter", 3, 8, 10], ["elevacao-lateral", 4, 12, 15], ["triceps-corda", 3, 10, 12] ] },
-  { weekday: 3, name: "Pernas + abdômen", items: [
-    ["leg-press", 4, 8, 10], ["stiff", 3, 8, 10], ["cadeira-extensora", 3, 12, 15],
-    ["mesa-flexora", 3, 10, 12], ["panturrilha", 4, 12, 15], ["abdominal-polia", 3, 12, 15], ["prancha", 3, 30, 60] ] },
-  { weekday: 4, name: "Costas + ombro (foco no V)", items: [
-    ["barra-fixa", 4, 6, 10], ["remada-baixa", 3, 10, 12], ["puxada-neutra", 3, 10, 12],
-    ["elevacao-lateral", 4, 12, 15], ["crucifixo-inverso", 3, 12, 15], ["encolhimento", 3, 10, 12] ] },
-  { weekday: 5, name: "Peito + ombro + braços", items: [
-    ["supino-inclinado-maquina", 3, 8, 12], ["crossover", 3, 12, 15], ["elevacao-lateral-polia", 3, 12, 15],
-    ["rosca-scott", 3, 10, 12], ["triceps-frances", 3, 10, 12], ["elevacao-pernas", 3, 12, 15] ] },
-];
-
-export const MEALS: { time: string; name: string; items: string[]; protein_g: number; kcal: number }[] = [
-  { time: "06:00", name: "Ao acordar", items: ["400–500 ml de água"], protein_g: 0, kcal: 0 },
-  { time: "06:30", name: "Pré-treino", items: ["1 banana", "1 dose de whey com água", "Café sem açúcar (opcional)"], protein_g: 24, kcal: 230 },
-  { time: "09:00", name: "Café da manhã / pós-treino", items: ["3 ovos", "2 fatias de pão integral", "1 YoPRO", "1 fruta", "Creatina 3–5 g"], protein_g: 45, kcal: 650 },
-  { time: "13:00", name: "Almoço", items: ["180 g de frango", "180 g de arroz cozido", "100 g de feijão", "Salada e legumes"], protein_g: 52, kcal: 700 },
-  { time: "19:30", name: "Jantar", items: ["180 g de peixe ou frango", "Arroz ou batata", "Legumes", "1 fruta"], protein_g: 45, kcal: 650 },
-];
-
-export const DEFAULT_SETTINGS: Record<string, string> = {
-  goal_kcal: "2400",
-  goal_protein_g: "155",
-  goal_water_ml: "3000",
-  goal_sleep_h: "7.5",
-  height_cm: "178",
-  objective: "Recomposição corporal: ganhar massa (ombro e costas para formar o V) e reduzir a cintura.",
-  profile_notes: "",
-};
-
 export function seed(db: Database.Database) {
   const upsertEx = db.prepare(`
     INSERT INTO exercises (id, name, muscle, equipment, kind, execution, mistakes, substitutes)
     VALUES (@id, @name, @muscle, @equipment, @kind, @execution, @mistakes, @substitutes)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name, muscle=excluded.muscle, equipment=excluded.equipment,
       kind=excluded.kind, execution=excluded.execution, mistakes=excluded.mistakes, substitutes=excluded.substitutes`);
-
-  const tx = db.transaction(() => {
-    // A biblioteca é sempre atualizada (não apaga exercícios que você criou)
+  // A biblioteca é sempre atualizada (não apaga exercícios criados pelos usuários)
+  // Vídeo padrão só onde ainda não há vídeo (não sobrescreve um vídeo trocado pelo usuário)
+  const setVideo = db.prepare("UPDATE exercises SET video_id = ? WHERE id = ? AND video_id IS NULL");
+  db.transaction(() => {
     for (const e of EXERCISES) upsertEx.run({ ...e, substitutes: JSON.stringify(e.substitutes) });
-
-    // Divisão, dieta e metas só na primeira execução (depois são seus)
-    const hasDays = (db.prepare("SELECT COUNT(*) c FROM workout_days").get() as { c: number }).c > 0;
-    if (!hasDays) {
-      const insDay = db.prepare("INSERT INTO workout_days (weekday, name) VALUES (?, ?)");
-      const insItem = db.prepare(
-        "INSERT INTO workout_items (day_id, exercise_id, sets, rep_min, rep_max, position) VALUES (?, ?, ?, ?, ?, ?)");
-      for (const d of SPLIT) {
-        const { lastInsertRowid } = insDay.run(d.weekday, d.name);
-        d.items.forEach(([ex, sets, min, max], i) => insItem.run(lastInsertRowid, ex, sets, min, max, i));
-      }
-    }
-    const hasMeals = (db.prepare("SELECT COUNT(*) c FROM diet_meals").get() as { c: number }).c > 0;
-    if (!hasMeals) {
-      const ins = db.prepare("INSERT INTO diet_meals (time, name, items, protein_g, kcal, position) VALUES (?, ?, ?, ?, ?, ?)");
-      MEALS.forEach((m, i) => ins.run(m.time, m.name, JSON.stringify(m.items), m.protein_g, m.kcal, i));
-    }
-    const insSet = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
-    for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) insSet.run(k, v);
-  });
-  tx();
+    for (const [id, video] of Object.entries(DEFAULT_VIDEOS)) setVideo.run(video, id);
+  })();
 }
