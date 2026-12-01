@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { addDays, api, isoDate, photoSource, type PhotoAnalysis, type Progress } from "@/lib/api";
 import { withAi } from "@/lib/consent";
+import { saveWeightToHealth } from "@/lib/health";
 import { LineChart } from "@/components/LineChart";
 import { Markdown } from "@/components/Markdown";
 import { DEFAULT_REMINDER, loadPhotoReminder, savePhotoReminder, type PhotoReminder } from "@/lib/notify";
@@ -58,6 +59,7 @@ export default function ProgressScreen() {
     const c = waist ? Number(waist.replace(",", ".")) : null;
     if (w == null && c == null) return;
     await api("/api/metrics", { body: { date: isoDate(), weight: w, waist: c } });
+    if (w != null) saveWeightToHealth(w).catch(() => {});
     setWeight(""); setWaist("");
     load();
   };

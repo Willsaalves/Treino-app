@@ -74,6 +74,7 @@ export default function ProfileScreen() {
         <ListRow icon="time-outline" title="Histórico de treinos" onPress={() => router.push("/historico")} />
         <ListRow icon="stats-chart-outline" title="Relatório da semana (IA)" onPress={() => router.push("/relatorio")} />
         <ListRow icon="notifications-outline" title="Lembretes" subtitle="Pesagem, água, fotos e relatório" onPress={() => router.push("/lembretes")} />
+        <ListRow icon="watch-outline" title="App Saúde e relógio" subtitle="Apple Watch, Garmin, Polar e outros via app Saúde" onPress={() => router.push("/saude")} />
       </Card>
 
       <Label style={{ marginTop: 8 }}>Seus dados</Label>

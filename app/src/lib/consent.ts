@@ -29,7 +29,7 @@ function ask(): Promise<boolean> {
   return new Promise((resolve) => Alert.alert(
     "Usar a inteligência artificial?",
     "Para responder, o app envia ao provedor de IA (Perplexity / Anthropic, nos EUA) só o necessário: sua pergunta ou refeição, " +
-    "seus dados de treino, medidas, alimentação e sono e, na análise de fotos, suas fotos de evolução.\n\n" +
+    "seus dados de treino, medidas, alimentação e sono (inclusive do app Saúde, se conectado) e, na análise de fotos, suas fotos de evolução.\n\n" +
     "Os dados não são vendidos nem usados para publicidade. Você pode retirar a autorização em Perfil → Privacidade.",
     [
       { text: "Ler a política", onPress: () => { resolve(false); router.push("/privacidade"); } },

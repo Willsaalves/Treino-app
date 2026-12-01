@@ -74,6 +74,12 @@ export function buildContext(userId: number): string {
 
   const sessions = db.prepare("SELECT date, name, done, total FROM workout_sessions WHERE user_id = ? AND date >= date(?, '-21 days') ORDER BY date")
     .all(userId, t) as { date: string; name: string; done: string; total: number }[];
+  const health = db.prepare(`SELECT date, steps, active_kcal, resting_hr, sleep_h FROM health_daily
+    WHERE user_id = ? AND date >= date(?, '-13 days') ORDER BY date`).all(userId, t) as
+    { date: string; steps: number | null; active_kcal: number | null; resting_hr: number | null; sleep_h: number | null }[];
+  const watch = db.prepare(`SELECT date, activity, duration_min, kcal, source FROM health_workouts
+    WHERE user_id = ? AND date >= date(?, '-13 days') ORDER BY date`).all(userId, t) as
+    { date: string; activity: string; duration_min: number; kcal: number | null; source: string | null }[];
   const foods = db.prepare(`SELECT date, description, kcal, protein_g AS p, carbs_g AS c, fat_g AS f FROM food_logs
     WHERE user_id = ? AND date >= date(?, '-6 days') ORDER BY date, id`).all(userId, t) as
     { date: string; description: string; kcal: number; p: number; c: number; f: number }[];
@@ -104,6 +110,12 @@ export function buildContext(userId: number): string {
     adherence.length
       ? adherence.map((a) => `- ${a.date}: ${a.done}/${meals.length} refeições, água ${a.water} ml, creatina ${a.creatine ? "sim" : "não"}, sono ${a.sleep_h ?? "—"} h`).join("\n")
       : "Sem registros ainda.",
+    "",
+    "## App Saúde / relógio (últimos 14 dias)",
+    health.length
+      ? health.map((h) => `- ${h.date}: ${h.steps ?? "—"} passos, ${h.active_kcal ?? "—"} kcal ativas, FC repouso ${h.resting_hr ?? "—"} bpm, sono ${h.sleep_h ?? "—"} h`).join("\n")
+      : "Não conectado ou sem dados.",
+    watch.length ? "Treinos registrados no relógio/Saúde:\n" + watch.map((w) => `- ${w.date} ${w.activity}: ${w.duration_min} min${w.kcal ? `, ${w.kcal} kcal` : ""}${w.source ? ` (${w.source})` : ""}`).join("\n") : "",
     "",
     "## Comidas registradas fora do plano (últimos 7 dias)",
     foods.length ? foods.map((x) => `- ${x.date} ${x.description}: ${x.kcal} kcal, ${x.p} g prot, ${x.c} g carb, ${x.f} g gord`).join("\n") : "Nenhuma.",

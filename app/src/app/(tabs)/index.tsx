@@ -3,6 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "reac
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { addDays, api, DEMO, isoDate, prettyDate, type LoggedSet, type Session, type Workout, type WorkoutItem } from "@/lib/api";
 import { cachedGet, prefetch, send, useOfflineSync, type Pending } from "@/lib/offline";
+import { saveWorkoutToHealth } from "@/lib/health";
 import { ExerciseThumb } from "@/components/ExerciseMedia";
 import { cancelRestEnd, restEndHaptics, scheduleRestEnd } from "@/lib/notify";
 import { Bar, Button, C, Card, DateNav, Empty, ErrorBox, H1, H2, Icon, IconButton, Label, Loading, Option, P, Row, Screen } from "@/components/ui";
@@ -313,7 +314,11 @@ function FinishSheet({ workout, onClose, onFinished }: {
   const finish = async () => {
     setBusy(true);
     try {
-      const r = await send("/api/workout/finish", { date: workout.date, exercise_ids: [...selected] }, { key: `finish ${workout.date}` });
+      const r = await send<{ first_set_at: string | null; name: string }>("/api/workout/finish",
+        { date: workout.date, exercise_ids: [...selected] }, { key: `finish ${workout.date}` });
+      // Grava a musculação no app Saúde (da primeira série até agora), se estiver conectado
+      if (r.data?.first_set_at && workout.date === isoDate())
+        saveWorkoutToHealth(new Date(new Date(r.data.first_set_at).getTime() - 5 * 60_000), new Date(), r.data.name).catch(() => {});
       onFinished(selected.size, workout.items.length);
       if (r.queued) Alert.alert("Sem conexão", "O treino foi finalizado no celular e será enviado quando o sinal voltar.");
     } catch (e) { Alert.alert("Erro", (e as Error).message); } finally { setBusy(false); }

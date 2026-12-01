@@ -1,5 +1,8 @@
 import { router } from "expo-router";
 import { Tabs } from "expo-router/tabs";
+import { useEffect } from "react";
+import { AppState } from "react-native";
+import { getHealthPrefs, healthAvailable, syncHealth } from "@/lib/health";
 import { C, Icon, IconButton, type IconName } from "@/components/ui";
 
 const icon = (name: IconName, active: IconName) => {
@@ -7,7 +10,22 @@ const icon = (name: IconName, active: IconName) => {
   return TabIcon;
 };
 
+/** Sincroniza com o app Saúde ao abrir/voltar para o app (no máximo a cada 30 min). */
+function useHealthAutoSync() {
+  useEffect(() => {
+    if (!healthAvailable()) return;
+    const run = async () => {
+      const p = await getHealthPrefs();
+      if (p.connected && (!p.lastSync || Date.now() - new Date(p.lastSync).getTime() > 30 * 60_000)) syncHealth().catch(() => {});
+    };
+    run();
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") run(); });
+    return () => sub.remove();
+  }, []);
+}
+
 export default function TabsLayout() {
+  useHealthAutoSync();
   return (
     <Tabs
       screenOptions={{

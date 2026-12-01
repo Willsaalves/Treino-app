@@ -173,6 +173,25 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
   content TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS health_daily (    -- resumo diário vindo do app Saúde (iPhone/Apple Watch/relógios)
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  steps INTEGER,
+  active_kcal INTEGER,
+  resting_hr INTEGER,
+  sleep_h REAL,
+  PRIMARY KEY (user_id, date)
+);
+CREATE TABLE IF NOT EXISTS health_workouts (  -- treinos registrados no relógio/app Saúde
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  uuid TEXT NOT NULL,
+  date TEXT NOT NULL,
+  activity TEXT NOT NULL,
+  duration_min REAL NOT NULL,
+  kcal INTEGER,
+  source TEXT,
+  PRIMARY KEY (user_id, uuid)
+);
 CREATE TABLE IF NOT EXISTS food_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

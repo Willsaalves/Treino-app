@@ -6,8 +6,7 @@ O código já está pronto para a loja: exclusão de conta, consentimento da IA,
 ## 1. Antes de tudo
 
 1. **Assine o Apple Developer Program** (US$ 99/ano): https://developer.apple.com/programs/ (pode ser pessoa física).
-2. **Preencha a política de privacidade:** em `PRIVACIDADE.md`, troque `[NOME DO RESPONSÁVEL]` e `[E-MAIL DE CONTATO]`,
-   faça commit e push. O link público da política é:
+2. **Política de privacidade:** já preenchida em `PRIVACIDADE.md` (responsável e contato). O link público é:
    `https://github.com/Willsaalves/Treino-app/blob/main/PRIVACIDADE.md`
 3. **Servidor sempre no ar:** a Apple testa o app durante a revisão. Ou deixe o PC ligado com a tarefa
    (`servidor-sempre-ligado.bat`) ou, melhor, suba o servidor na nuvem (seção 7).
@@ -39,6 +38,16 @@ uma revisão rápida da Apple (~1 dia).
 
 > **Atualizações:** o `publicar-app.bat` atualiza o Expo Go **e** o app do TestFlight/App Store (mesmo canal `main`),
 > sem novo build. Só precisa de build novo quando mudar algo nativo (nova biblioteca nativa, permissões, ícone, `app.json`).
+
+## 3.1 App Saúde e Apple Watch
+
+O app pede a permissão do Saúde na tela **Perfil → App Saúde e relógio** (só no app instalado; no Expo Go aparece
+"Disponível no app instalado"). Teste no TestFlight: conectar, sincronizar, finalizar um treino e ver se ele aparece no
+app Saúde e nos anéis do Apple Watch. Relógios Garmin, Polar, Amazfit etc. entram ativando, no app do relógio, a
+sincronização com o Apple Saúde.
+
+A permissão do HealthKit é adicionada sozinha no build (plugin `@kingstinct/react-native-healthkit` no `app.json`).
+Na revisão, a Apple confere que o app usa os dados do Saúde para uma função clara e que a política fala deles (já fala).
 
 ## 4. Ficha da loja (App Store Connect → seu app → *Distribution*)
 
@@ -74,6 +83,10 @@ COACH COM IA
 • Tire dúvidas de treino e dieta com base nos seus dados
 • Relatório semanal com as 3 prioridades da próxima semana
 
+APP SAÚDE E APPLE WATCH
+• Importa peso, passos, calorias, frequência cardíaca, sono e treinos do Apple Watch ou do seu relógio (via app Saúde)
+• Seus treinos de musculação contam nos anéis do Apple Watch
+
 Os recursos de IA só funcionam com a sua autorização. Você pode excluir sua conta e todos os dados pelo app.
 O Treino dá orientações gerais e não substitui médico, nutricionista ou profissional de educação física.
 ```
@@ -91,7 +104,7 @@ O Treino dá orientações gerais e não substitui médico, nutricionista ou pro
 | Tipo na Apple | O que é no Treino |
 |---|---|
 | Informações de contato → Nome, E-mail | conta |
-| Saúde e condicionamento físico → Saúde, Condicionamento físico | peso, cintura, idade/sexo/altura, treinos, sono, água, alimentação |
+| Saúde e condicionamento físico → Saúde, Condicionamento físico | peso, cintura, idade/sexo/altura, treinos, sono, água, alimentação; do app Saúde: passos, calorias ativas, frequência cardíaca, sono e treinos do relógio |
 | Conteúdo do usuário → Fotos ou vídeos | fotos de evolução |
 | Conteúdo do usuário → Outro conteúdo do usuário | mensagens ao Coach, refeições registradas |
 | Identificadores → ID do usuário | identificação da conta no servidor |

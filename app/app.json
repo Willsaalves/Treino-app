@@ -61,7 +61,16 @@
         {
           "enableRemoteNotifications": false
         }
-      ]
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "O Treino lê do app Saúde seu peso, passos, calorias ativas, frequência cardíaca em repouso, sono e treinos do relógio para acompanhar sua evolução e ajustar treino e dieta.",
+          "NSHealthUpdateUsageDescription": "O Treino grava no app Saúde os treinos de musculação que você finaliza e o peso que você registra.",
+          "background": false
+        }
+      ],
+      "expo-font"
     ],
     "scheme": "treino",
     "extra": {

@@ -37,6 +37,7 @@ export default function RootLayout() {
           <Stack.Screen name="relatorio" options={{ title: "Relatório da semana" }} />
           <Stack.Screen name="lembretes" options={{ title: "Lembretes" }} />
           <Stack.Screen name="excluir-conta" options={{ title: "Excluir conta" }} />
+          <Stack.Screen name="saude" options={{ title: "App Saúde e relógio" }} />
         </Stack.Protected>
         <Stack.Protected guard={!loggedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />

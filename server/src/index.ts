@@ -436,7 +436,12 @@ app.post("/api/workout/finish", (req, res) => {
   db.prepare(`INSERT INTO workout_sessions (user_id, date, name, done, total) VALUES (?, ?, ?, ?, ?)
               ON CONFLICT(user_id, date) DO UPDATE SET name = excluded.name, done = excluded.done, total = excluded.total, finished_at = datetime('now')`)
     .run(req.userId, date, day?.name ?? "Treino extra", JSON.stringify(done), planned.size);
-  res.json({ ok: true, done: done.length, total: planned.size });
+  // Horário da primeira e da última série (UTC): o app usa para gravar o treino no app Saúde
+  const span = db.prepare("SELECT MIN(created_at) AS first, MAX(created_at) AS last, COUNT(*) AS sets FROM set_logs WHERE user_id = ? AND date = ?")
+    .get(req.userId, date) as { first: string | null; last: string | null; sets: number };
+  const iso = (t: string | null) => (t ? new Date(t.replace(" ", "T") + "Z").toISOString() : null);
+  res.json({ ok: true, done: done.length, total: planned.size, name: day?.name ?? "Treino extra",
+    first_set_at: iso(span.first), last_set_at: iso(span.last), sets: span.sets });
 });
 
 app.delete("/api/workout/finish", (req, res) => {
@@ -663,6 +668,55 @@ app.post("/api/reports/weekly", wrap(async (req, res) => {
   if (needsAiConsent(req, res)) return;
   res.json(await weeklyReport(req.userId));
 }));
+
+// ---- App Saúde (Apple Health / Apple Watch / relógios que sincronizam com o Saúde) ----
+// O app lê do Saúde e manda um resumo; o servidor guarda e usa no Coach, no relatório e no peso.
+app.post("/api/health/sync", (req, res) => {
+  const u = req.userId;
+  const { days = [], workouts = [], weights = [] } = req.body ?? {};
+  if (!Array.isArray(days) || !Array.isArray(workouts) || !Array.isArray(weights)) return res.status(400).json({ error: "Formato inválido" });
+  const int = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
+  const out = { days: 0, workouts: 0, weights: 0, sleep: 0 };
+  db.transaction(() => {
+    const upDay = db.prepare(`INSERT INTO health_daily (user_id, date, steps, active_kcal, resting_hr, sleep_h) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, date) DO UPDATE SET steps = excluded.steps, active_kcal = excluded.active_kcal,
+        resting_hr = COALESCE(excluded.resting_hr, resting_hr), sleep_h = COALESCE(excluded.sleep_h, sleep_h)`);
+    // Sono do relógio preenche o diário só quando a pessoa não anotou
+    const sleepLog = db.prepare(`INSERT INTO daily_log (user_id, date, sleep_h) VALUES (?, ?, ?)
+      ON CONFLICT(user_id, date) DO UPDATE SET sleep_h = COALESCE(daily_log.sleep_h, excluded.sleep_h)`);
+    for (const d of days.slice(0, 60)) {
+      if (!isDate(d?.date)) continue;
+      const sleep = d.sleep_h == null ? null : Math.round(Number(d.sleep_h) * 10) / 10;
+      upDay.run(u, d.date, int(d.steps), int(d.active_kcal), int(d.resting_hr), sleep);
+      out.days++;
+      if (sleep != null && sleep > 0) { sleepLog.run(u, d.date, sleep); out.sleep++; }
+    }
+    const upW = db.prepare(`INSERT INTO health_workouts (user_id, uuid, date, activity, duration_min, kcal, source) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, uuid) DO UPDATE SET duration_min = excluded.duration_min, kcal = excluded.kcal`);
+    for (const w of workouts.slice(0, 200)) {
+      if (!w?.uuid || !isDate(w?.date)) continue;
+      upW.run(u, String(w.uuid).slice(0, 64), w.date, String(w.activity ?? "Treino").slice(0, 40), Math.round(Number(w.duration_min) * 10) / 10 || 0, int(w.kcal), String(w.source ?? "").slice(0, 60) || null);
+      out.workouts++;
+    }
+    // Peso da balança/Saúde: entra no registro só se o dia ainda não tem peso
+    const hasWeight = db.prepare("SELECT 1 FROM body_metrics WHERE user_id = ? AND date = ? AND weight IS NOT NULL");
+    const insW = db.prepare("INSERT INTO body_metrics (user_id, date, weight) VALUES (?, ?, ?)");
+    for (const w of weights.slice(0, 120)) {
+      const kg = Math.round(Number(w?.kg) * 10) / 10;
+      if (!isDate(w?.date) || !(kg >= 30 && kg <= 300) || hasWeight.get(u, w.date)) continue;
+      insW.run(u, w.date, kg);
+      out.weights++;
+    }
+  })();
+  setSettings(u, { health_synced_at: new Date().toISOString() });
+  res.json({ ok: true, ...out });
+});
+
+app.get("/api/health/summary", (req, res) => {
+  const days = db.prepare("SELECT date, steps, active_kcal, resting_hr, sleep_h FROM health_daily WHERE user_id = ? ORDER BY date DESC LIMIT 14").all(req.userId);
+  const workouts = db.prepare("SELECT uuid, date, activity, duration_min, kcal, source FROM health_workouts WHERE user_id = ? ORDER BY date DESC LIMIT 20").all(req.userId);
+  res.json({ synced_at: getSettings(req.userId).health_synced_at ?? null, days, workouts });
+});
 
 // Status: backup e custo da IA no mês
 app.get("/api/status", (req, res) => {
