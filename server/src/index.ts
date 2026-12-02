@@ -207,7 +207,7 @@ app.put("/api/me/password", (req, res) => {
   const u = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.userId) as { password_hash: string } | undefined;
   if (!u || !verifyPassword(String(current ?? ""), u.password_hash)) {
     fail(key);
-    return res.status(401).json({ error: "Senha atual incorreta.", field: "current" });
+    return res.status(403).json({ error: "Senha atual incorreta.", field: "current" });
   }
   if (String(password ?? "").length < 6) return res.status(400).json({ error: "A nova senha precisa ter pelo menos 6 caracteres.", field: "password" });
   if (String(password) === String(current)) return res.status(400).json({ error: "A nova senha é igual à atual.", field: "password" });
@@ -227,7 +227,7 @@ app.put("/api/me/password", (req, res) => {
 app.delete("/api/me", (req, res) => {
   const u = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.userId) as { password_hash: string } | undefined;
   if (!u || !verifyPassword(String(req.body?.password ?? ""), u.password_hash))
-    return res.status(401).json({ error: "Senha incorreta.", field: "password" });
+    return res.status(403).json({ error: "Senha incorreta.", field: "password" });
   const files = db.prepare("SELECT filename FROM photos WHERE user_id = ?").all(req.userId) as { filename: string }[];
   db.prepare("DELETE FROM users WHERE id = ?").run(req.userId);
   for (const f of files) fs.rmSync(path.join(UPLOAD_DIR, f.filename), { force: true });

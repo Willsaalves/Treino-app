@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import {
   ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
@@ -98,11 +98,23 @@ export function IconButton({ name, onPress, color = C.text, size = 22, style }: 
 }
 
 export function Input(props: TextInputProps & { label?: string; error?: string | null }) {
-  const { label, error, style, ...rest } = props;
+  const { label, error, style, secureTextEntry, ...rest } = props;
+  // Campos de senha ganham o botão de olho para mostrar o que foi digitado
+  const [show, setShow] = useState(false);
+  const isPassword = !!secureTextEntry;
   return (
     <View style={{ gap: 6, flexShrink: 1 }}>
       {label ? <Label>{label}</Label> : null}
-      <TextInput placeholderTextColor={C.muted} style={[s.input, error ? { borderColor: C.danger } : null, style]} {...rest} />
+      <View style={{ justifyContent: "center" }}>
+        <TextInput placeholderTextColor={C.muted} style={[s.input, error ? { borderColor: C.danger } : null, isPassword ? { paddingRight: 48 } : null, style]}
+          secureTextEntry={isPassword && !show} {...(isPassword ? { autoCapitalize: "none" as const, autoCorrect: false } : null)} {...rest} />
+        {isPassword ? (
+          <Pressable onPress={() => setShow(!show)} hitSlop={10} accessibilityLabel={show ? "Esconder senha" : "Mostrar senha"}
+            style={{ position: "absolute", right: 14 }}>
+            <Icon name={show ? "eye-off-outline" : "eye-outline"} size={20} color={C.muted} />
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <Text style={{ color: C.danger, fontSize: 13 }}>{error}</Text> : null}
     </View>
   );

@@ -121,7 +121,9 @@ async function request<T>(
     });
     const data = await res.json().catch(() => ({}));
     // Sessão inválida: volta para o login
-    if (res.status === 401 && token && !path.startsWith("/api/auth/")) await saveConfig({ token: "" });
+    // Senha errada ao trocar a senha ou excluir a conta não é sessão expirada: não desloga
+    const passwordCheck = path === "/api/me/password" || (path === "/api/me" && opts.method === "DELETE");
+    if (res.status === 401 && token && !path.startsWith("/api/auth/") && !passwordCheck) await saveConfig({ token: "" });
     // 502/503/504 = o caminho até o servidor caiu (túnel fora do ar): trata como sem conexão para tentar o endereço fixo
     if ([502, 503, 504].includes(res.status))
       throw new ApiError(`Servidor fora do ar (${url}, erro ${res.status}). O PC está ligado com o servidor rodando?`, undefined, true);

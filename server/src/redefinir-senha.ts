@@ -15,7 +15,9 @@ if (!user) {
   console.error(`Nenhuma conta com o e-mail ${email}.`);
   process.exit(1);
 }
-const password = process.argv[3] ?? crypto.randomBytes(9).toString("base64url");
+// Senha aleatória fácil de digitar no celular: só minúsculas e números, sem os que se confundem (l, 1, i, o, 0)
+const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+const password = process.argv[3] ?? Array.from(crypto.randomBytes(10), (b) => ALPHABET[b % ALPHABET.length]).join("");
 if (password.length < 6) {
   console.error("A senha precisa ter pelo menos 6 caracteres.");
   process.exit(1);
