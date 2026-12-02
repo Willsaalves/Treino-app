@@ -28,6 +28,7 @@ try {
 
 Set-Location $app
 if (-not (Test-Path "node_modules")) { npm install }
+$ErrorActionPreference = "Continue"  # avisos do npm no stderr não são erro; o resultado vem do código de saída
 npx eas-cli update --branch main --platform ios --message $Mensagem --environment production --non-interactive
 if ($LASTEXITCODE -ne 0) { throw "A publicação falhou (veja a mensagem acima). Se pedir login: npx eas-cli login" }
 
