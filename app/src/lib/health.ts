@@ -4,17 +4,23 @@
 // - Grava (opcional): os treinos de musculação finalizados aqui e o peso registrado no app.
 // Só funciona no app instalado (TestFlight/App Store): no Expo Go o módulo nativo não existe e tudo fica desligado.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import { Platform, TurboModuleRegistry } from "react-native";
 import { api, DEMO, isoDate } from "./api";
 
 type HK = typeof import("@kingstinct/react-native-healthkit");
 let hk: HK | null | undefined;
 
-/** Carrega o módulo nativo sob demanda (no Expo Go ele não existe: devolve null em vez de quebrar o app). */
+/**
+ * Carrega o módulo nativo sob demanda. No Expo Go ele não existe: devolve null SEM tentar carregar.
+ * (Atenção: não basta try/catch — um require que falha depois da abertura do app vira erro fatal no React Native.)
+ */
 function load(): HK | null {
   if (hk !== undefined) return hk;
   hk = null;
   if (Platform.OS !== "ios" || DEMO) return hk;
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return hk; // Expo Go
+  if (!TurboModuleRegistry.get("NitroModules")) return hk; // módulo nativo ausente
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require("@kingstinct/react-native-healthkit") as HK;
