@@ -227,6 +227,7 @@ export async function mockApi(path: string, opts: Opts): Promise<unknown> {
     case key === "GET /api/health/summary": return { synced_at: null, days: [], workouts: [] };
     case key === "POST /api/ai/consent": return { ai_consent: b.accept ? new Date().toISOString() : null };
     case key === "DELETE /api/me": throw new Error("Na demonstração não há conta para excluir.");
+    case key === "PUT /api/me/password": throw new Error("Na demonstração não há senha para trocar.");
     case method === "PUT" && seg[1] === "workout-items": {
       const it = days.flatMap((d) => d.items).find((x) => x.id === Number(seg[2]));
       if (it) it.rest_sec = b.rest_sec ?? null;

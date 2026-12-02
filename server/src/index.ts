@@ -198,6 +198,31 @@ app.post("/api/ai/consent", (req, res) => {
   res.json({ ai_consent: getSettings(req.userId).ai_consent ?? null });
 });
 
+// ---- Trocar a senha: confere a atual, grava a nova e encerra as sessões dos outros aparelhos ----
+app.put("/api/me/password", (req, res) => {
+  const key = `password|${req.userId}`;
+  const wait = tooMany(key, 5, 15 * 60_000);
+  if (wait) return res.status(429).json({ error: `Muitas tentativas erradas. Tente de novo em ${wait} min.` });
+  const { current, password } = req.body ?? {};
+  const u = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.userId) as { password_hash: string } | undefined;
+  if (!u || !verifyPassword(String(current ?? ""), u.password_hash)) {
+    fail(key);
+    return res.status(401).json({ error: "Senha atual incorreta.", field: "current" });
+  }
+  if (String(password ?? "").length < 6) return res.status(400).json({ error: "A nova senha precisa ter pelo menos 6 caracteres.", field: "password" });
+  if (String(password) === String(current)) return res.status(400).json({ error: "A nova senha é igual à atual.", field: "password" });
+  const keepToken = bearer(req);
+  db.transaction(() => {
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(String(password)), req.userId);
+    // Mantém só a sessão deste aparelho
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+      .run(req.userId, crypto.createHash("sha256").update(keepToken ?? "").digest("hex"));
+  })();
+  failures.delete(key);
+  log.info(`🔑 Usuário ${req.userId} trocou a senha`);
+  res.json({ ok: true });
+});
+
 // ---- Excluir a conta: apaga tudo do usuário (as tabelas apagam em cascata) e as fotos do disco ----
 app.delete("/api/me", (req, res) => {
   const u = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.userId) as { password_hash: string } | undefined;

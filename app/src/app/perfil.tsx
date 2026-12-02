@@ -114,6 +114,7 @@ export default function ProfileScreen() {
       <Label style={{ marginTop: 8 }}>Privacidade</Label>
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         <ListRow icon="shield-checkmark-outline" title="Política de privacidade" onPress={() => router.push("/privacidade")} />
+        <ListRow icon="key-outline" title="Trocar senha" onPress={() => router.push("/trocar-senha")} />
         <AiConsentRow initial={!!me.settings.ai_consent} />
         <ListRow icon="trash-outline" title="Excluir conta" subtitle="Apaga todos os seus dados" danger onPress={() => router.push("/excluir-conta")} />
       </Card>
