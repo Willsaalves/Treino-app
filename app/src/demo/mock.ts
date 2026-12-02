@@ -28,7 +28,10 @@ const metrics: { id: number; date: string; weight: number | null; waist: number 
 const photos: { id: number; date: string; pose: string; filename: string }[] = [];
 const checks = new Set<string>();
 const daily: Record<string, { water_ml: number; creatine: number; sleep_h: number | null; extra_protein_g: number; extra_kcal: number }> = {};
-let coach: { id: number; role: "user" | "assistant"; content: string; created_at: string }[] = [];
+type DemoProposal = { id: number; status: "pending" | "applied" | "discarded" | "undone"; title: string; summary: string;
+  days: { weekday: number; name: string; items: { exercise_id: string; name: string; muscle: string; sets: number; rep_min: number; rep_max: number }[] }[];
+  remove: number[]; backup?: string };
+let coach: { id: number; role: "user" | "assistant"; content: string; created_at: string; proposal?: DemoProposal | null }[] = [];
 
 // ---------------- Dados de exemplo (3 semanas de treino, 5 de peso) ----------------
 const START: Record<string, number> = {
@@ -122,6 +125,25 @@ function coachReply(message: string) {
     "• Elevação lateral e costas estão progredindo bem, continue.",
     "• Água ficou abaixo da meta na maioria dos dias: tente chegar a 3 L.",
   ].filter((l) => l !== "").join("\n");
+}
+
+// Proposta de exemplo: troca o exercício estagnado no dia em que ele aparece
+function demoProposal(): DemoProposal | null {
+  const day = days.find((d) => d.items.some((i) => i.exercise_id === "desenvolvimento-halter"));
+  if (!day) return null;
+  const info = (id: string) => exercises.find((e) => e.id === id)!;
+  return {
+    id: nextId++, status: "pending", title: "Destravar o ombro", summary: "Troca o desenvolvimento com halter pela máquina e aumenta a elevação lateral.",
+    remove: [],
+    days: [{
+      weekday: day.weekday, name: day.name,
+      items: day.items.map((i) => {
+        const id = i.exercise_id === "desenvolvimento-halter" ? "desenvolvimento-maquina" : i.exercise_id;
+        const sets = i.exercise_id === "elevacao-lateral" ? i.sets + 1 : i.sets;
+        return { exercise_id: id, name: info(id).name, muscle: info(id).muscle, sets, rep_min: i.rep_min, rep_max: i.rep_max };
+      }),
+    }],
+  };
 }
 
 // ---------------- Roteador ----------------
@@ -255,14 +277,38 @@ export async function mockApi(path: string, opts: Opts): Promise<unknown> {
     case key === "GET /api/status":
       return { backup: { configured: false, dir: "", last: null, files: 0 }, ai: { month: today().slice(0, 7), total: 0, by_feature: [] } };
 
-    case key === "GET /api/coach/messages": return coach;
+    case key === "GET /api/coach/messages": {
+      const last = coach.filter((m) => m.proposal?.status === "applied").at(-1)?.proposal?.id;
+      return coach.map((m) => ({ ...m, proposal: m.proposal ? { ...m.proposal, backup: undefined, can_undo: m.proposal.id === last } : null }));
+    }
+    case method === "POST" && seg[1] === "coach" && seg[2] === "proposals": {
+      const p = coach.find((m) => m.proposal?.id === Number(seg[3]))?.proposal;
+      if (!p) throw new Error("Proposta não encontrada.");
+      const action = seg[4];
+      if (action === "apply" && p.status === "pending") {
+        p.backup = JSON.stringify(days);
+        for (const d of p.days) {
+          const items = d.items.map((it, j) => ({ id: nextId++ + j, exercise_id: it.exercise_id, sets: it.sets, rep_min: it.rep_min, rep_max: it.rep_max, notes: null, rest_sec: null as number | null }));
+          const ex = days.find((x) => x.weekday === d.weekday);
+          if (ex) { ex.name = d.name; ex.items = items; } else days.push({ id: nextId++, weekday: d.weekday, name: d.name, items });
+        }
+        days = days.filter((x) => !p.remove.includes(x.weekday));
+        p.status = "applied";
+      } else if (action === "discard" && p.status === "pending") p.status = "discarded";
+      else if (action === "undo" && p.status === "applied" && p.backup) { days = JSON.parse(p.backup); p.status = "undone"; }
+      else throw new Error("Essa proposta não está mais disponível.");
+      return { ok: true, status: p.status };
+    }
     case key === "DELETE /api/coach/messages": coach = []; return { ok: true };
     case key === "POST /api/coach": {
       await new Promise((r) => setTimeout(r, 900));
       const now = new Date().toISOString();
       coach.push({ id: nextId++, role: "user", content: b.message, created_at: now });
-      const reply = coachReply(b.message);
-      coach.push({ id: nextId++, role: "assistant", content: reply, created_at: now });
+      const proposal = /prioriz|ajust|mud|trein|troc/i.test(b.message) ? demoProposal() : null;
+      const reply = proposal
+        ? "🧪 Modo demonstração: no app de verdade, o Claude monta a mudança a partir do que você pedir.\n\nO desenvolvimento com halter está parado em 16 kg há 3 semanas. Proposta: trocar pelo desenvolvimento na máquina e subir uma série de elevação lateral, para dar mais estímulo ao ombro."
+        : coachReply(b.message);
+      coach.push({ id: nextId++, role: "assistant", content: reply, created_at: now, proposal });
       return { reply };
     }
   }

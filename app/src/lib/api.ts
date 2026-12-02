@@ -216,7 +216,12 @@ export type Status = {
   ai: { month: string; total: number; by_feature: { feature: string; calls: number; cost: number }[] };
 };
 export type PhotoAnalysis = { id: number; date: string; content: string; created_at: string };
-export type CoachMsg = { id: number; role: "user" | "assistant"; content: string; created_at: string };
+export type CoachProposal = {
+  id: number; status: "pending" | "applied" | "discarded" | "undone"; can_undo: boolean; title: string; summary: string;
+  days: { weekday: number; name: string; items: { exercise_id: string; name: string; muscle: string; sets: number; rep_min: number; rep_max: number; rest_sec?: number }[] }[];
+  remove: number[];
+};
+export type CoachMsg = { id: number; role: "user" | "assistant"; content: string; created_at: string; proposal?: CoachProposal | null };
 export type User = { id: number; name: string; email: string; sex: "m" | "f"; age: number; height_cm: number };
 export type Me = { user: User; settings: Record<string, string>; answers: Record<string, unknown> | null; weight_kg: number | null };
 export type FoodItem = { name: string; amount: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number };

@@ -7,7 +7,8 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { DATA_DIR, db, getSettings, setSettings, today, UPLOAD_DIR } from "./db.js";
 import { suggest } from "./progression.js";
-import { askCoach } from "./coach.js";
+import { askCoach, applyProposal, undoProposal, discardProposal } from "./coach.js";
+import { replaceDay } from "./split.js";
 import { analyzePhotos } from "./photoAnalysis.js";
 import { backupStatus, runBackup, scheduleBackups } from "./backup.js";
 import { weeklyReport } from "./weeklyReport.js";
@@ -342,20 +343,8 @@ app.put("/api/days/:weekday", (req, res) => {
   const { name, items } = req.body ?? {};
   if (!(weekday >= 1 && weekday <= 7) || !name || !Array.isArray(items))
     return res.status(400).json({ error: "weekday 1–7, name e items[] são obrigatórios" });
-  db.transaction(() => {
-    const existing = db.prepare("SELECT id FROM workout_days WHERE user_id = ? AND weekday = ?").get(req.userId, weekday) as { id: number } | undefined;
-    const dayId = existing
-      ? (db.prepare("UPDATE workout_days SET name = ? WHERE id = ?").run(name, existing.id), existing.id)
-      : Number(db.prepare("INSERT INTO workout_days (user_id, weekday, name) VALUES (?, ?, ?)").run(req.userId, weekday, name).lastInsertRowid);
-    // O editor não manda observações nem descanso: preserva o que já estava salvo para o mesmo exercício
-    const keep = new Map((db.prepare("SELECT exercise_id, notes, rest_sec FROM workout_items WHERE day_id = ?").all(dayId) as
-      { exercise_id: string; notes: string | null; rest_sec: number | null }[]).map((r) => [r.exercise_id, r]));
-    db.prepare("DELETE FROM workout_items WHERE day_id = ?").run(dayId);
-    const ins = db.prepare("INSERT INTO workout_items (day_id, exercise_id, sets, rep_min, rep_max, position, notes, rest_sec) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    items.forEach((it: { exercise_id: string; sets: number; rep_min: number; rep_max: number; notes?: string; rest_sec?: number }, i: number) =>
-      ins.run(dayId, it.exercise_id, it.sets, it.rep_min, it.rep_max, i,
-        it.notes ?? keep.get(it.exercise_id)?.notes ?? null, it.rest_sec ?? keep.get(it.exercise_id)?.rest_sec ?? null));
-  })();
+  // O editor não manda observações nem descanso: replaceDay preserva o que já estava salvo para o mesmo exercício
+  db.transaction(() => replaceDay(req.userId, weekday, name, items))();
   res.json(dayWithItems(req.userId, weekday));
 });
 
@@ -774,8 +763,21 @@ app.put("/api/settings", (req, res) => {
 
 // ======================= COACH (Claude) =======================
 app.get("/api/coach/messages", (req, res) => {
-  res.json(db.prepare("SELECT id, role, content, created_at FROM coach_messages WHERE user_id = ? ORDER BY id DESC LIMIT 50").all(req.userId).reverse());
+  const rows = (db.prepare(`SELECT m.id, m.role, m.content, m.created_at, p.id AS p_id, p.data AS p_data, p.status AS p_status
+    FROM coach_messages m LEFT JOIN coach_proposals p ON p.message_id = m.id
+    WHERE m.user_id = ? ORDER BY m.id DESC LIMIT 50`).all(req.userId) as
+    { id: number; role: string; content: string; created_at: string; p_id: number | null; p_data: string | null; p_status: string | null }[]).reverse();
+  // Só a proposta aplicada mais recente pode ser desfeita (desfazer uma antiga apagaria mudanças posteriores)
+  const lastApplied = (db.prepare("SELECT id FROM coach_proposals WHERE user_id = ? AND status = 'applied' ORDER BY applied_at DESC, id DESC LIMIT 1")
+    .get(req.userId) as { id: number } | undefined)?.id;
+  res.json(rows.map(({ p_id, p_data, p_status, ...m }) => ({
+    ...m,
+    proposal: p_id ? { id: p_id, status: p_status, can_undo: p_id === lastApplied, ...JSON.parse(p_data!) } : null,
+  })));
 });
+app.post("/api/coach/proposals/:id/apply", (req, res) => res.json(applyProposal(req.userId, Number(req.params.id))));
+app.post("/api/coach/proposals/:id/discard", (req, res) => res.json(discardProposal(req.userId, Number(req.params.id))));
+app.post("/api/coach/proposals/:id/undo", (req, res) => res.json(undoProposal(req.userId, Number(req.params.id))));
 app.delete("/api/coach/messages", (req, res) => {
   db.prepare("DELETE FROM coach_messages WHERE user_id = ?").run(req.userId);
   res.json({ ok: true });
@@ -784,8 +786,8 @@ app.post("/api/coach", wrap(async (req, res) => {
   if (needsAiConsent(req, res)) return;
   const { message, includePhotos = false } = req.body ?? {};
   if (!message || typeof message !== "string") return res.status(400).json({ error: "message obrigatório" });
-  const reply = await askCoach(req.userId, message, !!includePhotos);
-  res.json({ reply });
+  const { reply, proposal } = await askCoach(req.userId, message, !!includePhotos);
+  res.json({ reply, proposal });
 }));
 
 // ---------- erros ----------

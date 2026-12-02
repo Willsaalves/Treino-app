@@ -5,8 +5,10 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { api, type CoachMsg } from "@/lib/api";
 import { withAi } from "@/lib/consent";
 import { C, Chip, ErrorBox, Icon, Loading, Row } from "@/components/ui";
+import { ProposalCard } from "@/components/ProposalCard";
 
 const QUICK = [
+  "Quero priorizar um grupo muscular: ajuste meu treino",
   "Revise minha semana de treino e diga o que ajustar",
   "Minhas calorias estão certas pelo peso e cintura?",
   "Monte um cardápio de amanhã batendo a proteína",
@@ -55,15 +57,18 @@ export default function CoachScreen() {
           <>
             {msgs.length === 0 && (
               <Text style={{ color: C.muted, fontSize: 15, lineHeight: 21 }}>
-                Eu leio seus treinos, peso, cintura, dieta e (se você quiser) suas fotos, e sugiro ajustes. Tente uma pergunta pronta:
+                Eu leio seus treinos, peso, cintura, dieta e (se você quiser) suas fotos, e sugiro ajustes. Diga o que quer priorizar e eu monto a mudança no seu treino: você revisa e aplica com um toque. Tente uma pergunta pronta:
               </Text>
             )}
             {msgs.map((m) => (
-              <View key={m.id} style={{
-                alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "88%",
-                backgroundColor: m.role === "user" ? C.primary : C.card, borderRadius: 18, padding: 12, paddingHorizontal: 14,
-              }}>
-                <Text style={{ color: m.role === "user" ? C.onPrimary : C.text, fontSize: 15, lineHeight: 21 }} selectable>{m.content}</Text>
+              <View key={m.id} style={{ gap: 8 }}>
+                <View style={{
+                  alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "88%",
+                  backgroundColor: m.role === "user" ? C.primary : C.card, borderRadius: 18, padding: 12, paddingHorizontal: 14,
+                }}>
+                  <Text style={{ color: m.role === "user" ? C.onPrimary : C.text, fontSize: 15, lineHeight: 21 }} selectable>{m.content}</Text>
+                </View>
+                {m.proposal ? <ProposalCard proposal={m.proposal} onChange={load} /> : null}
               </View>
             ))}
             {sending && <Text style={{ color: C.muted }}>Coach analisando seus dados…</Text>}

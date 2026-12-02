@@ -156,6 +156,16 @@ CREATE TABLE IF NOT EXISTS photo_analyses (
   content TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS coach_proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message_id INTEGER REFERENCES coach_messages(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,                  -- JSON: { title, summary, days: [...], remove: [...] }
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','applied','discarded','undone')),
+  backup TEXT,                         -- JSON: divisão como estava antes de aplicar (para desfazer)
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  applied_at TEXT
+);
 CREATE TABLE IF NOT EXISTS ai_usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
